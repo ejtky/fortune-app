@@ -1,102 +1,120 @@
 /**
- * 占いデータ取得ユーティリティ (Supabase版)
+ * 占いデータ取得ユーティリティ
+ * 外の保管場所につながらなくても説明が出るように、アプリの中の文から作る
  */
 
-import { supabase, type Database } from '../db/supabase';
+import { TRADITIONAL_KNOWLEDGE, type StarKnowledge } from './nine-star-ki/knowledge-base';
 
-// 型エイリアスを定義
-export type PersonalityTraits = Database['public']['Tables']['personality_traits']['Row'];
-export type StarInfo = Database['public']['Tables']['stars']['Row'];
-export type FortunePattern = Database['public']['Tables']['fortune_patterns']['Row'];
-export type DirectionEffect = Database['public']['Tables']['direction_effects']['Row'];
+export interface PersonalityTraits {
+  star_number: number;
+  star_name: string;
+  element: string;
+  // 本質
+  core_essence: string;
+  cosmic_principle: string;
+  elemental_reason: string;
+  life_direction: string;
+  inner_nature: string;
+  spiritual_path: string;
+  // 性格
+  strengths: string[];
+  weaknesses: string[];
+  hidden_talents: string[];
+  life_theme: string;
+  // キャリア
+  suitable_jobs: string[];
+  work_style: string;
+  career_success: string;
+  // 恋愛・人間関係
+  love_style: string;
+  compatibility: string;
+  family_life: string;
+  // 健康
+  health_vulnerabilities: string[];
+  health_recommendations: string[];
+  // 金運
+  money_attitude: string;
+  wealth_building: string;
+  // 人生のサイクル
+  life_cycles: StarKnowledge['lifeCycles'];
+  // 開運法
+  remedies: StarKnowledge['remedies'];
+  // 伝統的教え
+  traditional_wisdom: string[];
+}
+
+export interface StarInfo {
+  id: number;
+  name: string;
+  element: string;
+  home_direction: string;
+  symbolic_meanings: string[];
+}
+
+// 定位と象意は TRADITIONAL_KNOWLEDGE に無いので、ここで持つ
+const STAR_ATTRIBUTES: Record<number, Pick<StarInfo, 'home_direction' | 'symbolic_meanings'>> = {
+  1: { home_direction: '北', symbolic_meanings: ['知恵', '流動性', '純粋', '秘密', '粘り強さ'] },
+  2: { home_direction: '南西', symbolic_meanings: ['誠実', '勤勉', '責任感', '育成', '忍耐'] },
+  3: { home_direction: '東', symbolic_meanings: ['行動力', '成長', '正直', '挑戦', '明朗'] },
+  4: { home_direction: '南東', symbolic_meanings: ['調和', '社交', '柔軟', '自由', '信用'] },
+  5: { home_direction: '中央', symbolic_meanings: ['リーダーシップ', '決断力', '支配', '権威', '不動'] },
+  6: { home_direction: '北西', symbolic_meanings: ['完璧主義', '高潔', '正義', '秩序', '威厳'] },
+  7: { home_direction: '西', symbolic_meanings: ['社交', '悦び', '経済', '実り', 'エンターテイメント'] },
+  8: { home_direction: '北東', symbolic_meanings: ['山', '変革', '継続', '堅固', '貯蓄'] },
+  9: { home_direction: '南', symbolic_meanings: ['知性', '情熱', '華やか', '美', '直感'] },
+};
 
 /**
  * 九星の基本情報を取得
  */
-export async function getStarInfo(starId: number): Promise<StarInfo | null> {
-  const { data, error } = await supabase
-    .from('stars')
-    .select('*')
-    .eq('id', starId)
-    .single();
+export function getStarInfo(starId: number): StarInfo | null {
+  const knowledge = TRADITIONAL_KNOWLEDGE[starId];
+  if (!knowledge) return null;
 
-  if (error) {
-    console.error(`Error fetching star info for ID ${starId}:`, error);
-    return null;
-  }
-  return data;
+  return {
+    id: starId,
+    name: knowledge.name,
+    element: knowledge.element,
+    ...STAR_ATTRIBUTES[starId],
+  };
 }
 
 /**
- * 九星の性格・特徴を完全取得（新スキーマ対応）
- * すべてのフィールドを取得：本質、性格、キャリア、恋愛、健康、金運、開運法、人生サイクル等
+ * 九星の性格・特徴を取得
  */
-export async function getPersonalityTraits(starNumber: number): Promise<PersonalityTraits | null> {
-  const { data, error } = await supabase
-    .from('personality_traits')
-    .select('*')
-    .eq('star_number', starNumber)
-    .single();
+export function getPersonalityTraits(starNumber: number): PersonalityTraits | null {
+  const knowledge = TRADITIONAL_KNOWLEDGE[starNumber];
+  if (!knowledge) return null;
 
-  if (error) {
-    console.error(`Error fetching personality traits for star ${starNumber}:`, error);
-    return null;
-  }
-  return data;
-}
+  const { essence, personality, lifeAspects } = knowledge;
+  const { career, relationships, health, wealth } = lifeAspects;
 
-/**
- * 九星の詳細プロフィールを取得（拡充された知識ベース）
- * 30以上のフィールドを含む包括的なプロフィール：
- * - 本質的要素: core_essence, cosmic_principle, elemental_reason, life_direction
- * - 内面と精神: inner_nature, spiritual_path, life_theme
- * - 性格分析: strengths, weaknesses, hidden_talents
- * - キャリア: suitable_jobs, work_style, career_success
- * - 人間関係: love_style, family_life, compatibility
- * - 健康: health_vulnerabilities, health_recommendations
- * - 金運: money_attitude, wealth_building
- * - 人生サイクル: life_cycles (youth, middle, elder)
- * - 開運要素: remedies (colors, directions, items, habits, avoidances)
- * - 伝統的教え: traditional_wisdom
- *
- * Note: この関数はgetPersonalityTraitsと同じデータを返します（互換性のため）
- */
-export async function getStarProfile(starNumber: number): Promise<PersonalityTraits | null> {
-  return getPersonalityTraits(starNumber);
-}
-
-/**
- * 特定の場所（宮）に回座した際の運勢を取得
- */
-export async function getFortuneReading(starId: number, palaceId: number): Promise<FortunePattern | null> {
-  const { data, error } = await supabase
-    .from('fortune_patterns')
-    .select('*')
-    .eq('star_id', starId)
-    .eq('palace_id', palaceId)
-    .single();
-
-  if (error) {
-    // 81パターン全てが埋まっていない可能性があるため、エラーログのみ出力して null を返す
-    console.warn(`Reading not found for Star ${starId} in Palace ${palaceId}`);
-    return null;
-  }
-  return data;
-}
-
-/**
- * 特定の方位（星）の移動効果を取得
- */
-export async function getDirectionEffect(starId: number): Promise<DirectionEffect | null> {
-  const { data, error } = await supabase
-    .from('direction_effects')
-    .select('*')
-    .eq('star_id', starId)
-    .single();
-
-  if (error) {
-    console.error(`Error fetching direction effect for star ${starId}:`, error);
-    return null;
-  }
-  return data;
+  return {
+    star_number: starNumber,
+    star_name: knowledge.name,
+    element: knowledge.element,
+    core_essence: essence.core,
+    cosmic_principle: essence.cosmicPrinciple ?? '',
+    elemental_reason: essence.elementalReason ?? '',
+    life_direction: essence.lifeDirection,
+    inner_nature: essence.innerNature,
+    spiritual_path: essence.spiritualPath,
+    strengths: personality.strengths,
+    weaknesses: personality.weaknesses,
+    hidden_talents: personality.hiddenTalents,
+    life_theme: personality.lifeTheme,
+    suitable_jobs: career.suitableJobs,
+    work_style: career.workStyle,
+    career_success: career.success,
+    love_style: relationships.loveStyle,
+    compatibility: relationships.compatibility,
+    family_life: relationships.family,
+    health_vulnerabilities: health.vulnerabilities,
+    health_recommendations: health.recommendations,
+    money_attitude: wealth.moneyAttitude,
+    wealth_building: wealth.wealthBuilding,
+    life_cycles: knowledge.lifeCycles,
+    remedies: knowledge.remedies,
+    traditional_wisdom: knowledge.traditionalWisdom,
+  };
 }

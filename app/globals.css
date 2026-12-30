@@ -214,22 +214,24 @@ h6 {
 .stagger-item:nth-child(8) { animation-delay: 0.4s; }
 .stagger-item:nth-child(9) { animation-delay: 0.45s; }
 
-/* /direction-map など全画面ページ用：Headerは残し、Footerだけ隠してviewport全域を使う */
+/* /direction-map など全画面ページ用：Headerは残し、Footerだけ隠してviewport全域を使う。
+   body > div と書くと、拡張機能が body の直下に置く空の div まで画面の高さになり、
+   透明な板になって右カラムのクリックをさえぎる。必ず .app-shell だけを指す */
 html:has(body.fullscreen-page),
 body.fullscreen-page {
   overflow: hidden !important;
   height: 100dvh !important;
 }
-body.fullscreen-page > div {
+body.fullscreen-page > .app-shell {
   height: 100dvh !important;
   min-height: 0 !important;
   max-height: 100dvh !important;
 }
-body.fullscreen-page > div > main {
+body.fullscreen-page > .app-shell > main {
   flex: 1 1 0% !important;
   min-height: 0 !important;
   overflow: hidden !important;
 }
-body.fullscreen-page > div > footer {
+body.fullscreen-page > .app-shell > footer {
   display: none !important;
 }

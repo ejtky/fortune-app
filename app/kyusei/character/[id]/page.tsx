@@ -1,5 +1,4 @@
 import { getPersonalityTraits } from '@/lib/fortune/database';
-import { getRelatedArticles } from '@/lib/fortune/knowledge-api';
 import Link from 'next/link';
 import NineStarDetailedProfile from '@/app/components/NineStarDetailedProfile';
 import { STAR_NAMES, ELEMENT_MAP, LUCKY_COLORS, CHARACTERISTICS } from '@/lib/fortune/nine-star-ki/constants';
@@ -56,9 +55,6 @@ export default async function KyuseiCharacterPage({ params }: PageProps) {
     );
   }
 
-  // 関連記事を取得
-  const relatedArticles = await getRelatedArticles(knowledge.star_name);
-
   // 表示用のreadingを生成
   const reading = createStarReading(id);
 
@@ -92,39 +88,6 @@ export default async function KyuseiCharacterPage({ params }: PageProps) {
         </div>
 
         <div className="space-y-12">
-          {/* 詳しい解説セクション */}
-          {relatedArticles.length > 0 && (
-            <section className="bg-white p-8 md:p-10 rounded-3xl shadow-sm border border-purple-50">
-              <h2 className="text-3xl font-bold text-[#4A225D] mb-8 border-b-2 border-purple-100 pb-2 flex items-center">
-                <span className="mr-3 text-3xl">📚</span> 詳しい解説
-              </h2>
-              <div className="space-y-6">
-                {relatedArticles.map((article) => (
-                  <div key={article.id} className="border-l-4 border-purple-200 pl-6 py-4 hover:bg-purple-50/30 transition-colors rounded-r-lg">
-                    <h3 className="text-xl font-bold text-[#4A225D] mb-2">{article.title}</h3>
-                    <p className="text-gray-600 mb-3 leading-relaxed">
-                      {article.summary || article.content.substring(0, 200) + '...'}
-                    </p>
-                    <Link
-                      href={`/knowledge/${article.slug}`}
-                      className="text-purple-600 hover:text-purple-800 font-medium inline-flex items-center transition-colors"
-                    >
-                      続きを読む →
-                    </Link>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-8 pt-6 border-t border-purple-100 text-center">
-                <Link
-                  href="/knowledge/search"
-                  className="inline-flex items-center px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-medium"
-                >
-                  <span className="mr-2">🔍</span> すべての解説を検索する
-                </Link>
-              </div>
-            </section>
-          )}
-
           {/* ナビゲーション */}
           <div className="mt-12 pt-8 border-t border-purple-100 flex justify-between items-center text-sm">
             <Link href="/" className="text-[#4A225D] font-bold hover:underline transition-all">← TOPに戻る</Link>

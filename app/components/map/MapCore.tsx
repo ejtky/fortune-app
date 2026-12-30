@@ -143,7 +143,6 @@ export interface MapSettings {
   declinationDeg: number;
   declinationMin: number;
   declinationDir: 'west' | 'east';
-  showBoardOnMap: boolean;
 }
 
 export interface SearchResultMarker {
@@ -375,8 +374,12 @@ export default function MapCore({
     const compass = new CompassControl({ position: 'bottomright' });
     compass.addTo(map);
 
+    // Leaflet は窓の大きさしか見ないので、左カラムの幅で地図の入れ物が変わったら知らせる
+    const resizeObserver = new ResizeObserver(() => map.invalidateSize());
+    resizeObserver.observe(containerRef.current);
+
     mapRef.current = map;
-    return () => { map.remove(); mapRef.current = null; };
+    return () => { resizeObserver.disconnect(); map.remove(); mapRef.current = null; };
   }, [updateCompassCanvasSize]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

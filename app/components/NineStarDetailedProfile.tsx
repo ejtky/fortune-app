@@ -1,33 +1,13 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import type { NineStarKiReading } from "@/types/fortune";
-import { getPersonalityTraits, getStarInfo, getStarProfile } from "@/lib/fortune/database";
+import { getPersonalityTraits, getStarInfo } from "@/lib/fortune/database";
 import {
   analyzeHonmeiMonthRelationshipEnhanced,
   generateKeishaTokaiExplanation,
   generateLifeInterpretationEnhanced,
 } from "@/lib/fortune/nine-star-ki/detailed-explanations";
-
-import type { Database } from "@/lib/db/supabase";
-
-type StarRow = Database["public"]["Tables"]["stars"]["Row"];
-type TraitRow = Database["public"]["Tables"]["personality_traits"]["Row"];
-
-// JSONB型の構造定義
-interface LifeCycles {
-  youth: string;
-  middle: string;
-  elder: string;
-}
-
-interface Remedies {
-  colors: string[];
-  directions: string[];
-  items: string[];
-  habits: string[];
-  avoidances: string[];
-}
 
 interface NineStarDetailedProfileProps {
   reading: NineStarKiReading;
@@ -39,36 +19,9 @@ export default function NineStarDetailedProfile({
   const [activeSection, setActiveSection] = useState<
     "essence" | "relationship" | "keisha" | "life"
   >("essence");
-  const [dbKnowledge, setDbKnowledge] = useState<TraitRow | null>(null);
-  const [starInfo, setStarInfo] = useState<StarRow | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  // 拡張された詳細プロフィールデータ
-  const [honmeiProfile, setHonmeiProfile] = useState<TraitRow | null>(null);
-  const [monthProfile, setMonthProfile] = useState<TraitRow | null>(null);
-
-  useEffect(() => {
-    async function loadDbData() {
-      setIsLoading(true);
-      try {
-        const info = await getStarInfo(reading.honmei);
-        const traits = await getPersonalityTraits(reading.honmei);
-        setStarInfo(info as StarRow);
-        setDbKnowledge(traits as TraitRow);
-
-        // 詳細プロフィールデータを取得
-        const honmeiProf = await getStarProfile(reading.honmei);
-        const monthProf = await getStarProfile(reading.getsumesei);
-        setHonmeiProfile(honmeiProf as TraitRow);
-        setMonthProfile(monthProf as TraitRow);
-      } catch (error) {
-        console.error("Failed to load DB data:", error);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    loadDbData();
-  }, [reading.honmei, reading.getsumesei]);
+  const starInfo = getStarInfo(reading.honmei);
+  const honmeiProfile = getPersonalityTraits(reading.honmei);
+  const monthProfile = getPersonalityTraits(reading.getsumesei);
 
   // 拡張版の関数を使用してより詳細で正確な説明を生成
   const monthRelation = analyzeHonmeiMonthRelationshipEnhanced(
@@ -100,14 +53,6 @@ export default function NineStarDetailedProfile({
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex justify-center items-center p-12">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
       {/* タブナビゲーション */}
@@ -137,7 +82,7 @@ export default function NineStarDetailedProfile({
               {reading.starName}の本質
             </h3>
             <p className="text-lg text-gray-800 leading-relaxed mb-4">
-              {honmeiProfile?.core_essence || dbKnowledge?.core_essence}
+              {honmeiProfile?.core_essence}
             </p>
             {honmeiProfile && (
               <div className="space-y-3 text-sm text-gray-700">
@@ -186,7 +131,7 @@ export default function NineStarDetailedProfile({
               </div>
               <div className="bg-white bg-opacity-60 p-4 rounded">
                 <h4 className="font-semibold text-purple-800 mb-2">元素</h4>
-                <p className="text-sm text-gray-700">{dbKnowledge?.element}</p>
+                <p className="text-sm text-gray-700">{honmeiProfile?.element}</p>
               </div>
             </div>
           </div>
@@ -198,7 +143,7 @@ export default function NineStarDetailedProfile({
                 <span className="mr-2">💼</span>キャリアアドバイス
               </h4>
               <p className="text-gray-700 text-sm leading-relaxed">
-                {dbKnowledge?.work_style}
+                {honmeiProfile?.work_style}
               </p>
             </div>
             <div className="bg-white p-6 rounded-lg border-2 border-red-100 transition-transform hover:scale-[1.01]">
@@ -206,7 +151,7 @@ export default function NineStarDetailedProfile({
                 <span className="mr-2">❤️</span>恋愛アドバイス
               </h4>
               <p className="text-gray-700 text-sm leading-relaxed">
-                {dbKnowledge?.love_style}
+                {honmeiProfile?.love_style}
               </p>
             </div>
           </div>
@@ -223,7 +168,7 @@ export default function NineStarDetailedProfile({
                   長所・強み
                 </h4>
                 <div className="flex flex-wrap gap-2">
-                  {(honmeiProfile?.strengths || dbKnowledge?.strengths || []).map((strength, i) => (
+                  {(honmeiProfile?.strengths || []).map((strength, i) => (
                     <span
                       key={i}
                       className="px-3 py-1 bg-green-50 text-green-800 border border-green-200 rounded-full text-sm"
@@ -239,7 +184,7 @@ export default function NineStarDetailedProfile({
                   短所・注意点
                 </h4>
                 <div className="flex flex-wrap gap-2">
-                  {(honmeiProfile?.weaknesses || dbKnowledge?.weaknesses || []).map((weakness, i) => (
+                  {(honmeiProfile?.weaknesses || []).map((weakness, i) => (
                     <span
                       key={i}
                       className="px-3 py-1 bg-orange-50 text-orange-800 border border-orange-200 rounded-full text-sm"
@@ -255,7 +200,7 @@ export default function NineStarDetailedProfile({
                   隠れた才能
                 </h4>
                 <div className="flex flex-wrap gap-2">
-                  {(honmeiProfile?.hidden_talents || dbKnowledge?.hidden_talents || []).map((talent, i) => (
+                  {(honmeiProfile?.hidden_talents || []).map((talent, i) => (
                     <span
                       key={i}
                       className="px-3 py-1 bg-purple-50 text-purple-800 border border-purple-200 rounded-full text-sm"
@@ -269,7 +214,7 @@ export default function NineStarDetailedProfile({
             <div className="mt-6 p-4 bg-blue-50 rounded border border-blue-200">
               <p className="font-semibold text-blue-900 mb-2">人生のテーマ</p>
               <p className="text-sm text-gray-700 italic">
-                {honmeiProfile?.life_theme || dbKnowledge?.life_theme}
+                {honmeiProfile?.life_theme}
               </p>
             </div>
           </div>
@@ -286,18 +231,18 @@ export default function NineStarDetailedProfile({
                 <div>
                   <p className="font-semibold text-gray-700">適職:</p>
                   <p className="text-gray-600">
-                    {(honmeiProfile?.suitable_jobs || dbKnowledge?.suitable_jobs || []).join("、")}
+                    {(honmeiProfile?.suitable_jobs || []).join("、")}
                   </p>
                 </div>
                 <div>
                   <p className="font-semibold text-gray-700">働き方:</p>
-                  <p className="text-gray-600">{honmeiProfile?.work_style || dbKnowledge?.work_style}</p>
+                  <p className="text-gray-600">{honmeiProfile?.work_style}</p>
                 </div>
                 <div className="p-3 bg-green-50 rounded border border-green-200">
                   <p className="font-semibold text-green-800 text-xs mb-1">
                     成功の秘訣
                   </p>
-                  <p className="text-gray-700">{honmeiProfile?.career_success || dbKnowledge?.career_success}</p>
+                  <p className="text-gray-700">{honmeiProfile?.career_success}</p>
                 </div>
               </div>
             </div>
@@ -311,15 +256,15 @@ export default function NineStarDetailedProfile({
               <div className="space-y-3 text-sm">
                 <div>
                   <p className="font-semibold text-gray-700">恋愛スタイル:</p>
-                  <p className="text-gray-600">{honmeiProfile?.love_style || dbKnowledge?.love_style}</p>
+                  <p className="text-gray-600">{honmeiProfile?.love_style}</p>
                 </div>
                 <div>
                   <p className="font-semibold text-gray-700">相性:</p>
-                  <p className="text-gray-600">{dbKnowledge?.compatibility}</p>
+                  <p className="text-gray-600">{honmeiProfile?.compatibility}</p>
                 </div>
                 <div>
                   <p className="font-semibold text-gray-700">家庭:</p>
-                  <p className="text-gray-600">{honmeiProfile?.family_life || dbKnowledge?.family_life}</p>
+                  <p className="text-gray-600">{honmeiProfile?.family_life}</p>
                 </div>
               </div>
             </div>
@@ -334,7 +279,7 @@ export default function NineStarDetailedProfile({
                 <div>
                   <p className="font-semibold text-red-700">注意すべき部位:</p>
                   <p className="text-gray-600">
-                    {(honmeiProfile?.health_vulnerabilities || dbKnowledge?.health_vulnerabilities || []).join("、")}
+                    {(honmeiProfile?.health_vulnerabilities || []).join("、")}
                   </p>
                 </div>
                 <div className="p-3 bg-blue-50 rounded border border-blue-200">
@@ -342,7 +287,7 @@ export default function NineStarDetailedProfile({
                     健康法
                   </p>
                   <ul className="text-gray-700 space-y-1">
-                    {(honmeiProfile?.health_recommendations || dbKnowledge?.health_recommendations || []).map(
+                    {(honmeiProfile?.health_recommendations || []).map(
                       (rec, i) => (
                         <li key={i}>• {rec}</li>
                       )
@@ -361,14 +306,14 @@ export default function NineStarDetailedProfile({
               <div className="space-y-3 text-sm">
                 <div>
                   <p className="font-semibold text-gray-700">金銭感覚:</p>
-                  <p className="text-gray-600">{honmeiProfile?.money_attitude || dbKnowledge?.money_attitude}</p>
+                  <p className="text-gray-600">{honmeiProfile?.money_attitude}</p>
                 </div>
                 <div className="p-3 bg-yellow-50 rounded border border-yellow-200">
                   <p className="font-semibold text-yellow-800 text-xs mb-1">
                     財の築き方
                   </p>
                   <p className="text-gray-700">
-                    {honmeiProfile?.wealth_building || dbKnowledge?.wealth_building}
+                    {honmeiProfile?.wealth_building}
                   </p>
                 </div>
               </div>
@@ -382,7 +327,7 @@ export default function NineStarDetailedProfile({
               伝統的な教え
             </h3>
             <div className="space-y-2">
-              {(honmeiProfile?.traditional_wisdom || dbKnowledge?.traditional_wisdom || []).map((wisdom, i) => (
+              {(honmeiProfile?.traditional_wisdom || []).map((wisdom, i) => (
                 <p
                   key={i}
                   className="text-sm text-gray-700 italic border-l-4 border-amber-400 pl-3 py-1"
@@ -549,19 +494,19 @@ export default function NineStarDetailedProfile({
             <div className="bg-white p-5 rounded-lg border border-gray-200 shadow-sm">
               <h4 className="font-bold text-lg text-blue-800 mb-3">青年期</h4>
               <p className="text-sm text-gray-700">
-                {(honmeiProfile?.life_cycles as LifeCycles)?.youth || (dbKnowledge?.life_cycles as LifeCycles)?.youth}
+                {honmeiProfile?.life_cycles.youth}
               </p>
             </div>
             <div className="bg-white p-5 rounded-lg border border-gray-200 shadow-sm">
               <h4 className="font-bold text-lg text-purple-800 mb-3">中年期</h4>
               <p className="text-sm text-gray-700">
-                {(honmeiProfile?.life_cycles as LifeCycles)?.middle || (dbKnowledge?.life_cycles as LifeCycles)?.middle}
+                {honmeiProfile?.life_cycles.middle}
               </p>
             </div>
             <div className="bg-white p-5 rounded-lg border border-gray-200 shadow-sm">
               <h4 className="font-bold text-lg text-amber-800 mb-3">晩年期</h4>
               <p className="text-sm text-gray-700">
-                {(honmeiProfile?.life_cycles as LifeCycles)?.elder || (dbKnowledge?.life_cycles as LifeCycles)?.elder}
+                {honmeiProfile?.life_cycles.elder}
               </p>
             </div>
           </div>
@@ -620,19 +565,17 @@ export default function NineStarDetailedProfile({
                 <div className="space-y-2 text-sm">
                   <p>
                     <span className="font-semibold">カラー:</span>{" "}
-                    {((honmeiProfile?.remedies as Remedies)?.colors || (dbKnowledge?.remedies as Remedies)?.colors || []).join(
+                    {(honmeiProfile?.remedies.colors || []).join(
                       "、"
                     )}
                   </p>
                   <p>
                     <span className="font-semibold">方位:</span>{" "}
-                    {((honmeiProfile?.remedies as Remedies)?.directions ||
-                      (dbKnowledge?.remedies as Remedies)?.directions || []
-                    ).join("、")}
+                    {(honmeiProfile?.remedies.directions || []).join("、")}
                   </p>
                   <p>
                     <span className="font-semibold">アイテム:</span>{" "}
-                    {((honmeiProfile?.remedies as Remedies)?.items || (dbKnowledge?.remedies as Remedies)?.items || []).join(
+                    {(honmeiProfile?.remedies.items || []).join(
                       "、"
                     )}
                   </p>
@@ -643,7 +586,7 @@ export default function NineStarDetailedProfile({
                   おすすめの習慣
                 </h5>
                 <ul className="space-y-1 text-sm">
-                  {((honmeiProfile?.remedies as Remedies)?.habits || (dbKnowledge?.remedies as Remedies)?.habits || []).map(
+                  {(honmeiProfile?.remedies.habits || []).map(
                     (habit: string, i: number) => (
                       <li key={i} className="text-gray-700">
                         • {habit}

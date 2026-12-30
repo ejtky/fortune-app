@@ -9,6 +9,55 @@ interface RightSidebarProps {
   onClose?: () => void;
 }
 
+// 部品は RightSidebar の外に置く。中で作ると押すたびに作り直されて、focus が body に移る
+const SectionTitle = ({ children }: { children: React.ReactNode }) => (
+  <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 pt-1">{children}</div>
+);
+
+const DivisionButtons = ({
+  value,
+  onChange,
+}: {
+  value: DivisionType | null;
+  onChange: (v: DivisionType) => void;
+}) => (
+  <div className="flex gap-1">
+    {(['30_60', '45', '24'] as DivisionType[]).map(d => (
+      <button
+        key={d}
+        onClick={() => onChange(d)}
+        aria-pressed={value === d}
+        className={`cursor-pointer flex-1 py-1 text-xs rounded border transition-colors ${
+          value === d
+            ? 'bg-indigo-600 text-white border-indigo-600'
+            : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+        }`}
+      >
+        {d === '30_60' ? '30/60°' : d === '45' ? '45°' : '二十四山'}
+      </button>
+    ))}
+  </div>
+);
+
+const CheckRow = ({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) => (
+  <label className="flex items-center gap-2 cursor-pointer py-0.5">
+    <input
+      type="checkbox"
+      checked={checked}
+      onChange={e => onChange(e.target.checked)}
+      className="rounded accent-indigo-500"
+    />
+    <span className="text-xs text-slate-600">{label}</span>
+  </label>
+);
 
 export default function RightSidebar({
   settings,
@@ -19,54 +68,6 @@ export default function RightSidebar({
   const toggle = (key: keyof MapSettings, val?: boolean) =>
     onSettingsChange({ [key]: val ?? !settings[key] });
 
-  const SectionTitle = ({ children }: { children: React.ReactNode }) => (
-    <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 pt-1">{children}</div>
-  );
-
-  const DivisionButtons = ({
-    value,
-    onChange,
-  }: {
-    value: DivisionType;
-    onChange: (v: DivisionType) => void;
-  }) => (
-    <div className="flex gap-1">
-      {(['30_60', '45', '24'] as DivisionType[]).map(d => (
-        <button
-          key={d}
-          onClick={() => onChange(d)}
-          className={`flex-1 py-1 text-xs rounded border transition-colors ${
-            value === d
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
-          }`}
-        >
-          {d === '30_60' ? '30/60°' : d === '45' ? '45°' : '二十四山'}
-        </button>
-      ))}
-    </div>
-  );
-
-  const CheckRow = ({
-    label,
-    checked,
-    onChange,
-  }: {
-    label: string;
-    checked: boolean;
-    onChange: (v: boolean) => void;
-  }) => (
-    <label className="flex items-center gap-2 cursor-pointer py-0.5">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={e => onChange(e.target.checked)}
-        className="rounded accent-indigo-500"
-      />
-      <span className="text-xs text-slate-600">{label}</span>
-    </label>
-  );
-
   return (
     <aside className="w-full lg:w-56 h-full flex-1 min-h-0 flex-shrink-0 bg-white border-l border-slate-200 flex flex-col text-sm overflow-y-auto overscroll-contain">
 
@@ -75,7 +76,7 @@ export default function RightSidebar({
           <span className="text-sm font-bold text-slate-700">⚙️ 設定</span>
           <button
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-200 text-slate-500 text-base leading-none"
+            className="cursor-pointer w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-200 text-slate-500 text-base leading-none"
             aria-label="閉じる"
           >
             ✕
@@ -94,7 +95,6 @@ export default function RightSidebar({
         <SectionTitle>表示切り替え</SectionTitle>
         <div className="space-y-0.5">
           <CheckRow label="コンパス" checked={settings.showCompass} onChange={v => toggle('showCompass', v)} />
-          <CheckRow label="盤上に表示" checked={settings.showBoardOnMap} onChange={v => toggle('showBoardOnMap', v)} />
           <CheckRow label="地図コントロール" checked={settings.showControls} onChange={v => toggle('showControls', v)} />
         </div>
       </div>
@@ -103,7 +103,7 @@ export default function RightSidebar({
       <div className="p-3 border-b border-slate-100">
         <SectionTitle>大圏方位線</SectionTitle>
         <DivisionButtons
-          value={settings.lineType === 'great' ? settings.division : '45'}
+          value={settings.lineType === 'great' ? settings.division : null}
           onChange={v => onSettingsChange({ division: v, lineType: 'great',  })}
         />
       </div>
@@ -112,13 +112,13 @@ export default function RightSidebar({
       <div className="p-3 border-b border-slate-100">
         <SectionTitle>等角方位線</SectionTitle>
         <DivisionButtons
-          value={settings.lineType === 'rhumb' ? settings.division : '45'}
+          value={settings.lineType === 'rhumb' ? settings.division : null}
           onChange={v => onSettingsChange({ division: v, lineType: 'rhumb',  })}
         />
         <div className="mt-1.5 flex justify-end">
           <button
             onClick={() => onSettingsChange({ lineType: settings.lineType === 'great' ? 'rhumb' : 'great' })}
-            className="text-xs text-indigo-500 hover:text-indigo-700 underline"
+            className="cursor-pointer text-xs text-indigo-500 hover:text-indigo-700 underline"
           >
             {settings.lineType === 'great' ? '等角に切替' : '大圏に切替'}
           </button>
@@ -134,8 +134,8 @@ export default function RightSidebar({
         />
         <div className="mt-1.5">
           <button
-            onClick={() => onSettingsChange({ compassLineType: settings.compassLineType === 'great' ? 'rhumb' : 'great' })}
-            className="w-full text-xs py-1 border border-slate-200 rounded hover:bg-slate-50 text-slate-600"
+            onClick={() => onSettingsChange({ compassLineType: settings.compassLineType === 'great' ? 'rhumb' : 'great', showCompass: true })}
+            className="cursor-pointer w-full text-xs py-1 border border-slate-200 rounded hover:bg-slate-50 text-slate-600"
           >
             {settings.compassLineType === 'great' ? '等角コンパスに変更' : '大圏コンパスに変更'}
           </button>
@@ -166,7 +166,7 @@ export default function RightSidebar({
               type="number"
               min={0}
               max={180}
-              value={settings.declinationDeg}
+              value={String(settings.declinationDeg)}
               onChange={e => onSettingsChange({ declinationDeg: Number(e.target.value) })}
               className="w-full px-2 py-1 border border-slate-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-indigo-300"
             />
@@ -177,7 +177,7 @@ export default function RightSidebar({
               type="number"
               min={0}
               max={59}
-              value={settings.declinationMin}
+              value={String(settings.declinationMin)}
               onChange={e => onSettingsChange({ declinationMin: Number(e.target.value) })}
               className="w-full px-2 py-1 border border-slate-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-indigo-300"
             />
@@ -186,7 +186,7 @@ export default function RightSidebar({
         <div className="flex gap-1.5">
           <button
             onClick={() => onSettingsChange({ declinationDeg: 0, declinationMin: 0 })}
-            className="flex-1 py-1 text-xs border border-slate-200 rounded hover:bg-slate-50 text-slate-500"
+            className="cursor-pointer flex-1 py-1 text-xs border border-slate-200 rounded hover:bg-slate-50 text-slate-500"
           >
             リセット
           </button>

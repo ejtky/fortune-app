@@ -1,12 +1,15 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, type CSSProperties } from 'react';
 import dynamic from 'next/dynamic';
+import ColumnResizer from '@/app/components/map/ColumnResizer';
 import LeftSidebar from '@/app/components/map/LeftSidebar';
 import RightSidebar from '@/app/components/map/RightSidebar';
 import type { MapSettings, DirectionalReadingEntry, SearchResultMarker } from '@/app/components/map/MapCore';
 import { calculateHonmeiStar, calculateMonthStar } from '@/lib/fortune/nine-star-ki/calculator';
 import { generateDirectionalReading, type DirectionalReading } from '@/lib/fortune/directional/calculator';
+import { BIRTH_DATE_STORAGE_KEY, useBirthDateStore } from '@/lib/stores/birthDate';
+import { clampLeftColumnWidth, DEFAULT_LEFT_COLUMN_WIDTH, useLeftColumnWidth } from '@/lib/stores/leftColumnWidth';
 
 type BoardType = 'year' | 'month' | 'day';
 type BoardResult = { boardType: BoardType; reading: DirectionalReading };
@@ -32,7 +35,6 @@ const DEFAULT_SETTINGS: MapSettings = {
   declinationDeg: 0,
   declinationMin: 0,
   declinationDir: 'west',
-  showBoardOnMap: false,
 };
 
 function nowDateTimeLocal() {
@@ -57,7 +59,8 @@ export default function DirectionMapPage() {
 
   const [origin, setOrigin] = useState<{ lat: number; lng: number }>({ lat: 36.49, lng: 138.97 });
   const [destination, setDestination] = useState<{ lat: number; lng: number } | null>(null);
-  const [birthDate, setBirthDate] = useState('');
+  const birthDate = useBirthDateStore((state) => state.birthDate);
+  const setBirthDate = useBirthDateStore((state) => state.setBirthDate);
   const [targetDateTime, setTargetDateTime] = useState(nowDateTimeLocal());
   const [selectedBoards, setSelectedBoards] = useState<BoardType[]>(['year']);
   const [settings, setSettings] = useState<MapSettings>(DEFAULT_SETTINGS);
@@ -72,6 +75,14 @@ export default function DirectionMapPage() {
   const pageHeaderRef = useRef<HTMLElement | null>(null);
   const [searchResultMarkers, setSearchResultMarkers] = useState<SearchResultMarker[]>([]);
   const [pinnedPoint, setPinnedPoint] = useState<{ lat: number; lng: number } | null>(null);
+  const savedLeftWidth = useLeftColumnWidth((state) => state.width);
+  const loadLeftWidth = useLeftColumnWidth((state) => state.loadWidth);
+  const setLeftWidth = useLeftColumnWidth((state) => state.setWidth);
+  const [dragLeftWidth, setDragLeftWidth] = useState<number | null>(null);
+  const [bodyWidth, setBodyWidth] = useState(Number.POSITIVE_INFINITY);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  // 覚えた幅は変えず、窓が狭いときだけ見せる幅を縮める
+  const leftWidth = clampLeftColumnWidth(dragLeftWidth ?? savedLeftWidth, bodyWidth);
 
   const updateMobileDrawerTop = useCallback(() => {
     const bottom = pageHeaderRef.current?.getBoundingClientRect().bottom ?? 0;
@@ -82,11 +93,20 @@ export default function DirectionMapPage() {
   // 起点は useState の初期値「日本のへそ」(36.49, 138.97) のまま。
   // 現在地への移動は「🎯 現在地」ボタンクリック時のみ実行（handleCurrentLocation）
   useEffect(() => {
-    const saved = localStorage.getItem('kyusei_birthDate');
+    const saved = localStorage.getItem(BIRTH_DATE_STORAGE_KEY);
     if (saved) {
       setBirthDate(saved);
     }
   }, []);
+
+  useEffect(() => {
+    loadLeftWidth();
+    const body = bodyRef.current;
+    if (!body) return;
+    const observer = new ResizeObserver(() => setBodyWidth(body.clientWidth));
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [loadLeftWidth]);
 
   useEffect(() => {
     updateMobileDrawerTop();
@@ -114,7 +134,7 @@ export default function DirectionMapPage() {
         reading: generateDirectionalReading(date, honmei, tsukimei, board),
       }));
       setBoardResults(results);
-      localStorage.setItem('kyusei_birthDate', bd);
+      localStorage.setItem(BIRTH_DATE_STORAGE_KEY, bd);
     } catch (e) {
       console.error(e);
     }
@@ -156,7 +176,7 @@ export default function DirectionMapPage() {
     setSelectedBoards(['year']);
     setShowMarkers(true);
     setPinnedPoint(null);
-    localStorage.removeItem('kyusei_birthDate');
+    localStorage.removeItem(BIRTH_DATE_STORAGE_KEY);
   };
 
   const handleSettingsChange = (partial: Partial<MapSettings>) => {
@@ -240,7 +260,8 @@ export default function DirectionMapPage() {
       onClose: () => setMobilePanel('none'),
     },
   };
-  const mobileDrawerOffsetStyle = { top: mobileDrawerTop };
+  const mobileDrawerStyle = { top: mobileDrawerTop, zIndex: 1100 };
+  const mobileBackdropStyle = { top: mobileDrawerTop, zIndex: 1050 };
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
@@ -292,21 +313,39 @@ export default function DirectionMapPage() {
       </header>
 
       {/* 本体 */}
-      <div className="flex flex-1 overflow-hidden relative">
+      <div
+        ref={bodyRef}
+        className="flex flex-1 overflow-hidden relative"
+        style={{
+          '--left-column-width': `${leftWidth}px`,
+          '--left-column-zoom': leftWidth / DEFAULT_LEFT_COLUMN_WIDTH,
+          '--left-column-extra': `${leftWidth - DEFAULT_LEFT_COLUMN_WIDTH}px`,
+        } as CSSProperties}
+      >
         {/* PC: 左サイドバー常時表示 / モバイル: ドロワー（z-[1100]でLeafletペイン200-700より上） */}
         <div className={`
-          lg:static lg:flex lg:flex-col lg:w-72 lg:flex-shrink-0 lg:h-full lg:min-h-0 lg:shadow-none lg:z-auto
+          lg:relative lg:flex lg:flex-col lg:w-[var(--left-column-width)] lg:flex-shrink-0 lg:h-full lg:min-h-0 lg:shadow-none lg:z-10
           ${mobilePanel === 'left'
             ? 'fixed left-0 bottom-0 z-[1100] w-80 max-w-[calc(100vw_-_2rem)] flex flex-col min-h-0 shadow-xl bg-white'
             : 'hidden lg:flex'}
         `}
-          style={mobilePanel === 'left' ? mobileDrawerOffsetStyle : undefined}
+          style={mobilePanel === 'left' ? mobileDrawerStyle : undefined}
         >
           <LeftSidebar {...sidebarProps.left} />
         </div>
 
+        <ColumnResizer
+          width={leftWidth}
+          containerWidth={bodyWidth}
+          onDrag={setDragLeftWidth}
+          onCommit={setLeftWidth}
+        />
+
         {/* 地図 */}
-        <div className="flex-1 relative overflow-hidden">
+        <div
+          className="flex-1 min-w-0 relative overflow-hidden z-0 isolate"
+          style={{ zIndex: 0, isolation: 'isolate' }}
+        >
           {origin && (
             <MapCore
               origin={origin}
@@ -343,12 +382,14 @@ export default function DirectionMapPage() {
 
         {/* PC: 右サイドバー常時表示 / モバイル: ドロワー（z-[1100]でLeafletペイン200-700より上） */}
         <div className={`
-          lg:static lg:flex lg:w-56 lg:flex-shrink-0 lg:h-full lg:min-h-0 lg:shadow-none lg:z-auto
+          lg:relative lg:flex lg:w-56 lg:flex-shrink-0 lg:h-full lg:min-h-0 lg:shadow-none lg:z-10
           ${mobilePanel === 'right'
             ? 'fixed right-0 bottom-0 z-[1100] w-72 max-w-[calc(100vw_-_2rem)] flex flex-col min-h-0 shadow-xl bg-white'
             : 'hidden lg:flex'}
         `}
-          style={mobilePanel === 'right' ? mobileDrawerOffsetStyle : undefined}
+          style={mobilePanel === 'right'
+            ? { ...mobileDrawerStyle, zIndex: 2000, pointerEvents: 'auto' }
+            : { zIndex: 2000, pointerEvents: 'auto' }}
         >
           <RightSidebar {...sidebarProps.right} />
         </div>
@@ -357,7 +398,7 @@ export default function DirectionMapPage() {
         {mobilePanel !== 'none' && (
           <div
             className="lg:hidden fixed left-0 right-0 bottom-0 z-[1050] bg-black/30"
-            style={mobileDrawerOffsetStyle}
+            style={mobileBackdropStyle}
             onClick={() => setMobilePanel('none')}
           />
         )}

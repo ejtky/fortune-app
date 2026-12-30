@@ -1,19 +1,6 @@
-import { createClient } from '@supabase/supabase-js';
+import { KNOWLEDGE_ENTRIES, type KnowledgeEntry } from '@/lib/fortune/knowledge-entries';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-
-const supabase = createClient(supabaseUrl, supabaseKey);
-
-export interface KnowledgeSearchResult {
-  id: string;
-  title: string;
-  content: string;
-  summary: string | null;
-  essence: string | null;
-  related_stars: number[] | null;
-  keywords: string[] | null;
-  importance_level: number;
+export interface KnowledgeSearchResult extends KnowledgeEntry {
   score: number; // 関連度スコア
 }
 
@@ -32,49 +19,27 @@ export async function searchKnowledgeBase(
 ): Promise<KnowledgeSearchResult[]> {
   const { honmei, limit = 5, minScore = 0.3 } = options;
 
-  try {
-    // クエリからキーワードを抽出
-    const keywords = extractKeywords(query);
-    
-    // Supabaseクエリを構築
-    let supabaseQuery = supabase
-      .from('knowledge_entries')
-      .select('*')
-      .eq('is_published', true);
+  // クエリからキーワードを抽出
+  const keywords = extractKeywords(query);
 
-    // 本命星でフィルタリング（該当する場合）
-    if (honmei) {
-      supabaseQuery = supabaseQuery.or(
-        `related_stars.cs.{${honmei}},related_stars.is.null`
-      );
-    }
+  // 本命星でフィルタリング（該当する場合）
+  const entries = honmei
+    ? KNOWLEDGE_ENTRIES.filter(
+        (entry) => entry.relatedStars === null || entry.relatedStars.includes(honmei)
+      )
+    : KNOWLEDGE_ENTRIES;
 
-    const { data, error } = await supabaseQuery;
+  // スコアリング
+  const scoredResults = entries.map((entry) => ({
+    ...entry,
+    score: calculateRelevanceScore(entry, query, keywords, honmei),
+  }));
 
-    if (error) {
-      console.error('Knowledge search error:', error);
-      return [];
-    }
-
-    if (!data || data.length === 0) {
-      return [];
-    }
-
-    // スコアリング
-    const scoredResults = data.map((entry) => ({
-      ...entry,
-      score: calculateRelevanceScore(entry, query, keywords, honmei),
-    }));
-
-    // スコアでソートし、最小スコア以上のものを返す
-    return scoredResults
-      .filter((result) => result.score >= minScore)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit);
-  } catch (error) {
-    console.error('Knowledge search error:', error);
-    return [];
-  }
+  // スコアでソートし、最小スコア以上のものを返す
+  return scoredResults
+    .filter((result) => result.score >= minScore)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
 }
 
 /**
@@ -111,7 +76,7 @@ function extractKeywords(query: string): string[] {
  * 関連度スコアを計算
  */
 function calculateRelevanceScore(
-  entry: any,
+  entry: KnowledgeEntry,
   query: string,
   keywords: string[],
   honmei?: number
@@ -127,12 +92,10 @@ function calculateRelevanceScore(
   }
 
   // キーワードマッチ
-  if (entry.keywords) {
-    const matchedKeywords = keywords.filter((kw) =>
-      entry.keywords.some((ek: string) => ek.includes(kw) || kw.includes(ek))
-    );
-    score += matchedKeywords.length * 0.5;
-  }
+  const matchedKeywords = keywords.filter((kw) =>
+    entry.keywords.some((ek) => ek.includes(kw) || kw.includes(ek))
+  );
+  score += matchedKeywords.length * 0.5;
 
   // 内容への完全一致/部分一致
   if (lowerContent.includes(lowerQuery)) {
@@ -147,68 +110,12 @@ function calculateRelevanceScore(
   });
 
   // 本命星マッチ（ボーナス）
-  if (honmei && entry.related_stars?.includes(honmei)) {
+  if (honmei && entry.relatedStars?.includes(honmei)) {
     score += 0.4;
   }
 
   // 重要度による重み付け
-  score *= (entry.importance_level || 3) / 5;
+  score *= entry.importanceLevel / 5;
 
   return score;
-}
-
-/**
- * 特定の九星に関する知識を取得
- */
-export async function getStarKnowledge(starNumber: number): Promise<KnowledgeSearchResult[]> {
-  try {
-    const { data, error } = await supabase
-      .from('knowledge_entries')
-      .select('*')
-      .contains('related_stars', [starNumber])
-      .eq('is_published', true)
-      .order('importance_level', { ascending: false })
-      .limit(10);
-
-    if (error) {
-      console.error('Star knowledge error:', error);
-      return [];
-    }
-
-    return (data || []).map((entry) => ({
-      ...entry,
-      score: 1.0,
-    }));
-  } catch (error) {
-    console.error('Star knowledge error:', error);
-    return [];
-  }
-}
-
-/**
- * カテゴリ別の知識を取得
- */
-export async function getKnowledgeByCategory(category: string): Promise<KnowledgeSearchResult[]> {
-  try {
-    const { data, error } = await supabase
-      .from('knowledge_entries')
-      .select('*')
-      .contains('keywords', [category])
-      .eq('is_published', true)
-      .order('importance_level', { ascending: false })
-      .limit(10);
-
-    if (error) {
-      console.error('Category knowledge error:', error);
-      return [];
-    }
-
-    return (data || []).map((entry) => ({
-      ...entry,
-      score: 1.0,
-    }));
-  } catch (error) {
-    console.error('Category knowledge error:', error);
-    return [];
-  }
 }

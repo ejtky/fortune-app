@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useBirthDateStore } from '@/lib/stores/birthDate';
 import { diagnoseNineStar, type NineStarDiagnosis } from '@/lib/fortune/nine-star-calculator';
-import { getStarKnowledge, getRelatedStarEntries, type KnowledgeEntry } from '@/lib/fortune/admin-api';
+import { getStarPersonalityEntry } from '@/lib/fortune/knowledge-entries';
 import FlyingStarBoard from '@/app/components/FlyingStarBoard';
 import FengShuiForm from '@/app/components/FengShuiForm';
 import { calculateFlyingStarChart } from '@/lib/fortune/directional/flying-star-calculator';
@@ -13,29 +13,18 @@ import { DIRECTIONS, type DirectionKey } from '@/lib/fortune/directional/constan
 export default function DiagnosisPage() {
   const birthDate = useBirthDateStore((state) => state.birthDate);
   const [diagnosis, setDiagnosis] = useState<NineStarDiagnosis | null>(null);
-  const [mainStarKnowledge, setMainStarKnowledge] = useState<KnowledgeEntry | null>(null);
-  const [loading, setLoading] = useState(false);
   
   // 玄空飛星関連の状態
   const [flyingStarChart, setFlyingStarChart] = useState<FlyingStarChart | null>(null);
 
-  const handleDiagnose = async () => {
+  const mainStarKnowledge = diagnosis ? getStarPersonalityEntry(diagnosis.mainStar.name) : undefined;
+
+  const handleDiagnose = () => {
     if (!birthDate) {
       alert('ヘッダーで生年月日を設定してください');
       return;
     }
-    setLoading(true);
-    try {
-      const date = new Date(birthDate);
-      const result = diagnoseNineStar(date);
-      setDiagnosis(result);
-      const mainKnowledge = await getStarKnowledge(result.mainStar.name);
-      setMainStarKnowledge(mainKnowledge);
-    } catch (error) {
-      console.error('診断エラー:', error);
-    } finally {
-      setLoading(false);
-    }
+    setDiagnosis(diagnoseNineStar(new Date(birthDate)));
   };
 
   const handleFengShuiCalculate = (period: number, sittingMountain: string, facingMountain: string) => {
@@ -88,10 +77,10 @@ export default function DiagnosisPage() {
                 </div>
                 <button
                   onClick={handleDiagnose}
-                  disabled={loading || !birthDate}
+                  disabled={!birthDate}
                   className="bg-stone-800 text-amber-200 px-8 py-3 rounded-xl font-bold font-serif hover:bg-stone-900 transition-all shadow-lg active:scale-95 disabled:opacity-50"
                 >
-                  {loading ? '鑑定中...' : '宿命を読み解く'}
+                  宿命を読み解く
                 </button>
               </div>
             </section>

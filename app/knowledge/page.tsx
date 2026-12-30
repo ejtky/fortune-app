@@ -1,24 +1,9 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
 import { NINE_STARS, type NineStarNumber } from '@/lib/fortune/nine-star-calculator';
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
-
-interface KnowledgeEntry {
-  id: string;
-  title: string;
-  content: string;
-  related_stars?: number[] | null;
-  category_id?: string | null;
-  keywords?: string[] | null;
-  created_at: string;
-}
+import { KNOWLEDGE_ENTRIES, type KnowledgeEntry } from '@/lib/fortune/knowledge-entries';
 
 function KnowledgeContent() {
   const searchParams = useSearchParams();
@@ -29,9 +14,6 @@ function KnowledgeContent() {
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [category, setCategory] = useState<string>('all');
-  const [entries, setEntries] = useState<KnowledgeEntry[]>([]);
-  const [filteredEntries, setFilteredEntries] = useState<KnowledgeEntry[]>([]);
-  const [loading, setLoading] = useState(false);
   const [selectedEntry, setSelectedEntry] = useState<KnowledgeEntry | null>(null);
 
   const categories = [
@@ -55,64 +37,25 @@ function KnowledgeContent() {
     { value: 9, label: '九紫火星' },
   ];
 
-  // 知識エントリを取得
-  useEffect(() => {
-    fetchEntries();
-  }, [selectedStar, category]);
+  const filteredEntries = useMemo(() => {
+    const entries = selectedStar
+      ? KNOWLEDGE_ENTRIES.filter((entry) => entry.relatedStars?.includes(selectedStar))
+      : KNOWLEDGE_ENTRIES;
 
-  // 検索フィルター
-  useEffect(() => {
-    filterEntries();
-  }, [searchQuery, entries]);
-
-  const fetchEntries = async () => {
-    setLoading(true);
-    try {
-      let query = supabase
-        .from('knowledge_entries')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (selectedStar) {
-        query = query.contains('related_stars', [selectedStar]);
-      }
-
-      const { data, error } = await query;
-
-      if (error) {
-        console.error('知識エントリの取得エラー:', error);
-        return;
-      }
-
-      setEntries(data || []);
-      setFilteredEntries(data || []);
-    } catch (error) {
-      console.error('エラー:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const filterEntries = () => {
-    if (!searchQuery.trim()) {
-      setFilteredEntries(entries);
-      return;
-    }
+    if (!searchQuery.trim()) return entries;
 
     const query = searchQuery.toLowerCase();
-    const filtered = entries.filter(
+    return entries.filter(
       (entry) =>
         entry.title.toLowerCase().includes(query) ||
         entry.content.toLowerCase().includes(query) ||
-        entry.keywords?.some((tag) => tag.toLowerCase().includes(query))
+        entry.keywords.some((tag) => tag.toLowerCase().includes(query))
     );
+  }, [selectedStar, searchQuery]);
 
-    setFilteredEntries(filtered);
-  };
-
+  // 絞り込みは入力のたびに反映されるので、送信ではページの再読み込みを止めるだけ
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    filterEntries();
   };
 
   return (
@@ -213,12 +156,7 @@ function KnowledgeContent() {
         </div>
 
         {/* 検索結果 */}
-        {loading ? (
-          <div className="bg-white rounded-2xl shadow-2xl p-12 text-center">
-            <div className="text-4xl mb-4">🔍</div>
-            <p className="text-gray-600">読み込み中...</p>
-          </div>
-        ) : filteredEntries.length === 0 ? (
+        {filteredEntries.length === 0 ? (
           <div className="bg-white rounded-2xl shadow-2xl p-12 text-center">
             <div className="text-4xl mb-4">📭</div>
             <p className="text-gray-600">該当する知識エントリが見つかりませんでした。</p>
@@ -227,20 +165,20 @@ function KnowledgeContent() {
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredEntries.map((entry) => (
               <div
-                key={entry.id}
+                key={entry.title}
                 onClick={() => setSelectedEntry(entry)}
                 className="bg-white rounded-xl shadow-lg p-6 cursor-pointer hover:shadow-2xl transition-all border-2 border-transparent hover:border-indigo-300"
               >
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-lg font-bold text-gray-800">{entry.title}</h3>
-                  {entry.related_stars && entry.related_stars.length > 0 && (
+                  {entry.relatedStars && entry.relatedStars.length > 0 && (
                     <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full">
-                      {NINE_STARS[entry.related_stars[0] as NineStarNumber]}
+                      {NINE_STARS[entry.relatedStars[0] as NineStarNumber]}
                     </span>
                   )}
                 </div>
 
-                {entry.category_id && (
+                {entry.category && (
                   <div className="mb-3">
                     <span className="text-xs bg-purple-100 text-purple-700 px-2 py-1 rounded">
                       知識
@@ -287,9 +225,9 @@ function KnowledgeContent() {
               </div>
 
               <div className="flex flex-wrap gap-2 mb-6">
-                {selectedEntry.related_stars && selectedEntry.related_stars.length > 0 && (
+                {selectedEntry.relatedStars && selectedEntry.relatedStars.length > 0 && (
                   <span className="bg-indigo-100 text-indigo-700 px-3 py-1 rounded-full text-sm">
-                    {selectedEntry.related_stars.map(s => NINE_STARS[s as NineStarNumber]).join(', ')}
+                    {selectedEntry.relatedStars.map(s => NINE_STARS[s as NineStarNumber]).join(', ')}
                   </span>
                 )}
               </div>

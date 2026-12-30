@@ -31,7 +31,7 @@ export default function RootLayout({
         className={`${notoSansJP.variable} ${notoSerifJP.variable} antialiased font-sans bg-[#f8f9fa] text-gray-800`}
         suppressHydrationWarning
       >
-        <div className="min-h-screen flex flex-col">
+        <div className="app-shell min-h-screen flex flex-col">
           <Header />
           <main className="flex-1">
             {children}

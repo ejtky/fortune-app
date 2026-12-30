@@ -146,39 +146,3 @@ export async function searchEntries(keyword: string): Promise<KnowledgeEntry[]> 
   }
   return data || [];
 }
-
-/**
- * 特定の九星の知識エントリを取得
- * @param starName 九星の名前（例：「一白水星」）
- */
-export async function getStarKnowledge(starName: string): Promise<KnowledgeEntry | null> {
-  const { data, error } = await supabase
-    .from('knowledge_entries')
-    .select('*')
-    .ilike('title', `${starName}%`)
-    .single();
-
-  if (error) {
-    console.error(`Error fetching star knowledge for ${starName}:`, error);
-    return null;
-  }
-  return data;
-}
-
-/**
- * related_starsで特定の九星番号を含むエントリを取得
- * @param starNumber 九星の番号（1-9）
- */
-export async function getRelatedStarEntries(starNumber: number): Promise<KnowledgeEntry[]> {
-  const { data, error } = await supabase
-    .from('knowledge_entries')
-    .select('*')
-    .contains('related_stars', [starNumber])
-    .order('importance_level', { ascending: false });
-
-  if (error) {
-    console.error(`Error fetching related entries for star ${starNumber}:`, error);
-    throw error;
-  }
-  return data || [];
-}

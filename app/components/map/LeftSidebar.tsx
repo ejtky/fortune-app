@@ -495,13 +495,19 @@ export default function LeftSidebar({
                   <span className="text-xs font-bold" style={{ color: entry.modeColor }}>{entry.modeName}</span>
                 </div>
 
-                <DirectionBoard
-                  board={layout}
-                  directions={entry.directions}
-                  yearLabel={formatBoardLabel(entry.date, entry.boardType)}
-                  yearRange={formatBoardRange(entry.date, entry.boardType)}
-                  boardType={entry.boardType as 'year' | 'month' | 'day'}
-                />
+                {/* 左カラムの幅の割合で、盤を文字ごと拡大・縮小する（1024px以上だけ）。
+                    左右の余白は拡大しないので、盤の中の幅を 288px のときのままにしないと、狭い幅で文字が線に重なる */}
+                <div className="flex justify-center">
+                  <div className="w-full shrink-0 lg:[zoom:var(--left-column-zoom)] lg:w-[calc(100%_*_var(--left-column-zoom)_-_var(--left-column-extra))]">
+                    <DirectionBoard
+                      board={layout}
+                      directions={entry.directions}
+                      yearLabel={formatBoardLabel(entry.date, entry.boardType)}
+                      yearRange={formatBoardRange(entry.date, entry.boardType)}
+                      boardType={entry.boardType as 'year' | 'month' | 'day'}
+                    />
+                  </div>
+                </div>
               </div>
             );
           })}

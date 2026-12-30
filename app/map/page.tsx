@@ -1,7 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useBirthDateStore } from '@/lib/stores/birthDate';
 import { calculateHonmeiStar, calculateMonthStar } from '@/lib/fortune/nine-star-ki/calculator';
+import { formatJstDate } from '@/lib/fortune/nine-star-ki/koyomi';
 import { generateDirectionalReading } from '@/lib/fortune/directional/calculator';
 import type { DirectionKey } from '@/lib/fortune/directional/constants';
 import LoshuBoard from '../components/LoshuBoard';
@@ -10,15 +12,29 @@ import LoshuBoard from '../components/LoshuBoard';
 // 地図と方位盤を連動させて吉凶方位をチェック
 
 export default function FortuneMap() {
-  const [birthDate, setBirthDate] = useState('');
+  const birthDate = useBirthDateStore((state) => state.birthDate);
   const [userLocation, setUserLocation] = useState({ lat: 35.6762, lng: 139.6503 }); // 東京駅
   const [targetLocation, setTargetLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [direction, setDirection] = useState<DirectionKey | null>(null);
   const [distance, setDistance] = useState<number | null>(null);
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(formatJstDate(new Date()));
   const [activeLoshuBoard, setActiveLoshuBoard] = useState<'year' | 'month' | 'day'>('month');
   const [honmeiStar, setHonmeiStar] = useState<number | null>(null);
   const [tsukimeiStar, setTsukimeiStar] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!birthDate) {
+      setHonmeiStar(null);
+      setTsukimeiStar(null);
+      return;
+    }
+
+    const birth = new Date(birthDate);
+    const honmei = calculateHonmeiStar(birth);
+    const tsukimei = calculateMonthStar(birth, honmei);
+    setHonmeiStar(honmei);
+    setTsukimeiStar(tsukimei);
+  }, [birthDate]);
 
   // 方位計算（DirectionKey を返す）
   const calculateDirection = (from: { lat: number; lng: number }, to: { lat: number; lng: number }): DirectionKey => {
@@ -59,16 +75,6 @@ export default function FortuneMap() {
     return R * c;
   };
 
-  // 生年月日から本命星・月命星を計算
-  const handleCalculate = () => {
-    if (!birthDate) return;
-    const birth = new Date(birthDate);
-    const honmei = calculateHonmeiStar(birth);
-    const tsukimei = calculateMonthStar(birth, honmei);
-    setHonmeiStar(honmei);
-    setTsukimeiStar(tsukimei);
-  };
-
   // 目的地設定（デモ用の主要都市）
   const setDemoDestination = (city: string) => {
     const cities = {
@@ -91,7 +97,7 @@ export default function FortuneMap() {
   };
 
   const directionalReading = honmeiStar
-    ? generateDirectionalReading(new Date(selectedDate), honmeiStar, tsukimeiStar ?? undefined)
+    ? generateDirectionalReading(new Date(selectedDate), honmeiStar, tsukimeiStar ?? undefined, activeLoshuBoard)
     : null;
 
   return (
@@ -100,22 +106,18 @@ export default function FortuneMap() {
         <h1 className="text-2xl sm:text-4xl font-bold text-center mb-2 text-purple-900">🗺️ 開運マップ</h1>
         <p className="text-center text-gray-600 mb-6">地図と方位盤を連動させて吉凶方位をチェック</p>
 
-        {/* 生年月日入力 */}
+        {/* 生年月日 */}
         <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
           <h2 className="text-xl font-semibold mb-4 text-gray-800">あなたの生年月日</h2>
-          <div className="flex gap-4">
-            <input
-              type="date"
-              value={birthDate}
-              onChange={(e) => setBirthDate(e.target.value)}
-              className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-            />
-            <button
-              onClick={handleCalculate}
-              className="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
-            >
-              計算
-            </button>
+          <div className="rounded-lg border border-purple-100 bg-purple-50 px-4 py-3">
+            <div className={`font-bold ${birthDate ? 'text-purple-900' : 'text-purple-700'}`}>
+              {birthDate || 'ヘッダーで設定してください'}
+            </div>
+            {!birthDate && (
+              <p className="text-sm text-gray-600 mt-1">
+                画面上部のヘッダーで生年月日を保存すると、方位盤が表示されます。
+              </p>
+            )}
           </div>
         </div>
 
@@ -256,6 +258,8 @@ export default function FortuneMap() {
                   }
                   selectedDirection={direction}
                   onDirectionClick={(dir) => setDirection(dir as DirectionKey)}
+                  boardType={activeLoshuBoard}
+                  directions={directionalReading.directions}
                 />
 
                 {/* 使い方ガイド */}
@@ -276,7 +280,7 @@ export default function FortuneMap() {
         {!honmeiStar && (
           <div className="bg-white rounded-lg shadow-lg p-12 text-center">
             <p className="text-gray-500 text-lg">
-              生年月日を入力して「計算」ボタンを押してください
+              ヘッダーで生年月日を設定してください
             </p>
           </div>
         )}

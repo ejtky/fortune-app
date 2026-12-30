@@ -1,10 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useBirthDateStore } from '@/lib/stores/birthDate';
+import { useGenderStore } from '@/lib/stores/gender';
 import { generateNineStarKiReading } from '@/lib/fortune/nine-star-ki/calculator';
+import { PALACE_DISPLAY, STAR_NAMES } from '@/lib/fortune/nine-star-ki/constants';
 import { searchKnowledge } from '@/lib/fortune/nine-star-ki/knowledge-base';
 import { generateDirectionalReading } from '@/lib/fortune/directional/calculator';
+import { formatJstDate, getKigakuYearMonth } from '@/lib/fortune/nine-star-ki/koyomi';
 import type { NineStarKiReading } from '@/types/fortune';
 import type { DirectionalReading } from '@/lib/fortune/directional/calculator';
 import type { DirectionKey } from '@/lib/fortune/directional/constants';
@@ -17,6 +21,8 @@ import NineStarDetailedProfile from './components/NineStarDetailedProfile';
 type TabType = 'profile' | 'direction' | 'travel' | 'flyingstar';
 
 export default function Home() {
+  const storeBirthDate = useBirthDateStore((state) => state.birthDate);
+  const gender = useGenderStore((state) => state.gender);
   const [birthDate, setBirthDate] = useState('');
   const [reading, setReading] = useState<NineStarKiReading | null>(null);
   const [chatMessages, setChatMessages] = useState<Array<{
@@ -31,7 +37,7 @@ export default function Home() {
   const [chatError, setChatError] = useState<string | null>(null);
 
   // 方位学用の状態
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(formatJstDate(new Date()));
   const [directionalReading, setDirectionalReading] = useState<DirectionalReading | null>(null);
   const [selectedDirection, setSelectedDirection] = useState<DirectionKey | null>(null);
   const [activeLoshuBoard, setActiveLoshuBoard] = useState<'year' | 'month' | 'day'>('year');
@@ -40,10 +46,29 @@ export default function Home() {
   // 飛星風水用の状態
   const [flyingStarChart, setFlyingStarChart] = useState<any>(null);
 
+  useEffect(() => {
+    setBirthDate(storeBirthDate);
+  }, [storeBirthDate]);
+
+  // 今日の年盤の吉方位（最大吉方が先）
+  const luckyThisYear = useMemo(() => {
+    if (!reading) return null;
+    const today = new Date();
+    const yearly = generateDirectionalReading(today, reading.honmei, reading.getsumesei, 'year');
+    return {
+      year: getKigakuYearMonth(today).year,
+      names: yearly.luckyDirections.map((direction) => {
+        const analysis = yearly.directions.find((entry) => entry.direction === direction)!;
+        return analysis.topCategory === 'max_kippou' ? `${analysis.directionName}（最大吉方）` : analysis.directionName;
+      }),
+    };
+  }, [reading]);
+
   const handleCalculate = () => {
     if (!birthDate) return;
+    useBirthDateStore.getState().setBirthDate(birthDate);
     const date = new Date(birthDate);
-    const result = generateNineStarKiReading(date);
+    const result = generateNineStarKiReading(date, gender ?? undefined);
     setReading(result);
     setChatMessages([{
       role: 'assistant',
@@ -51,7 +76,7 @@ export default function Home() {
     }]);
 
     // 方位学の計算も実行
-    const dirReading = generateDirectionalReading(new Date(selectedDate), result.honmei);
+    const dirReading = generateDirectionalReading(new Date(selectedDate), result.honmei, result.getsumesei, activeLoshuBoard);
     setDirectionalReading(dirReading);
   };
 
@@ -112,7 +137,7 @@ export default function Home() {
   const handleDateChange = (date: string) => {
     setSelectedDate(date);
     if (reading) {
-      const dirReading = generateDirectionalReading(new Date(date), reading.honmei);
+      const dirReading = generateDirectionalReading(new Date(date), reading.honmei, reading.getsumesei, activeLoshuBoard);
       setDirectionalReading(dirReading);
     }
   };
@@ -278,7 +303,8 @@ export default function Home() {
                          {[
                            { label: '本命星', val: reading.starName, color: 'text-purple-700', bg: 'bg-purple-50' },
                            { label: '月命星', val: reading.monthStarName, color: 'text-pink-600', bg: 'bg-pink-50' },
-                           { label: '傾斜', val: reading.keishakyu, color: 'text-teal-600', bg: 'bg-teal-50' },
+                           { label: '傾斜宮', val: PALACE_DISPLAY[reading.keishakyu], color: 'text-teal-600', bg: 'bg-teal-50' },
+                           { label: '最大吉方', val: reading.maxKippou.map((star) => STAR_NAMES[star]).join('、'), color: 'text-amber-700', bg: 'bg-amber-50' },
                          ].map((s, i) => (
                            <div key={i} className={`p-4 rounded-xl ${s.bg} text-center`}>
                              <div className="text-xs text-slate-500 mb-1">{s.label}</div>
@@ -309,14 +335,19 @@ export default function Home() {
                              ))}
                            </div>
                          </div>
-                         <div className="bg-gradient-to-br from-blue-50 to-white p-6 rounded-xl border border-blue-100">
-                           <h3 className="font-bold text-blue-900 mb-3">ラッキー方位</h3>
-                           <div className="flex flex-wrap gap-2">
-                             {reading.luckyDirections.map((d, i) => (
-                               <span key={i} className="px-3 py-1 bg-white/80 text-blue-700 text-sm rounded border border-blue-100">{d}</span>
-                             ))}
+                         {luckyThisYear && (
+                           <div className="bg-gradient-to-br from-blue-50 to-white p-6 rounded-xl border border-blue-100">
+                             <h3 className="font-bold text-blue-900 mb-3">ラッキー方位（{luckyThisYear.year}年）</h3>
+                             <div className="flex flex-wrap gap-2">
+                               {luckyThisYear.names.map((name) => (
+                                 <span key={name} className="px-3 py-1 bg-white/80 text-blue-700 text-sm rounded border border-blue-100">{name}</span>
+                               ))}
+                             </div>
+                             {luckyThisYear.names.length === 0 && (
+                               <p className="text-sm text-blue-700">今年は吉方位がありません</p>
+                             )}
                            </div>
-                         </div>
+                         )}
                       </div>
                     </div>
 
@@ -398,7 +429,12 @@ export default function Home() {
                         {['year', 'month', 'day'].map((apiBoard: any) => (
                           <button
                             key={apiBoard}
-                            onClick={() => setActiveLoshuBoard(apiBoard)}
+                            onClick={() => {
+                              setActiveLoshuBoard(apiBoard);
+                              if (reading) {
+                                setDirectionalReading(generateDirectionalReading(new Date(selectedDate), reading.honmei, reading.getsumesei, apiBoard));
+                              }
+                            }}
                             className={`px-4 py-1.5 rounded-md text-sm transition-all ${activeLoshuBoard === apiBoard ? 'bg-white shadow text-purple-700 font-bold' : 'text-slate-500'}`}
                           >
                             {apiBoard === 'year' ? '年盤' : apiBoard === 'month' ? '月盤' : '日盤'}
@@ -410,6 +446,8 @@ export default function Home() {
                         title={activeLoshuBoard === 'year' ? '年盤' : activeLoshuBoard === 'month' ? '月盤' : '日盤'}
                         selectedDirection={selectedDirection}
                         onDirectionClick={handleDirectionClick}
+                        boardType={activeLoshuBoard}
+                        directions={directionalReading.directions}
                      />
                    </div>
                    <div>

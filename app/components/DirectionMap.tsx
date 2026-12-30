@@ -4,6 +4,11 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { DirectionalReading } from '@/lib/fortune/directional/calculator';
 import type { DirectionKey } from '@/lib/fortune/directional/constants';
+import {
+  getDirectionCategoryLabel,
+  getDirectionColorHex,
+  getDirectionFillColorHex,
+} from '@/lib/fortune/directional/colors';
 
 // Leafletのデフォルトアイコン設定を修正
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -85,15 +90,12 @@ export default function DirectionMap({ center, directionalReading }: DirectionMa
     // 各方位にマーカーと扇形を追加
     const distance = 100000; // 100km（メートル単位）
 
-    Object.entries(directionalReading.directions).forEach(([index, info]) => {
+    Object.values(directionalReading.directions).forEach((info) => {
       const direction = info.direction;
       const angle = DIRECTION_ANGLES[direction];
-      const isGood = info.quality === 'excellent' || info.quality === 'good';
-      const isBad = info.quality === 'avoid' || info.quality === 'caution';
-
-      // 方位の色を決定
-      const color = isGood ? '#10b981' : isBad ? '#ef4444' : '#9ca3af';
-      const fillColor = isGood ? '#d1fae5' : isBad ? '#fee2e2' : '#f3f4f6';
+      const color = getDirectionColorHex(info.categories);
+      const fillColor = getDirectionFillColorHex(info.categories);
+      const categoryLabel = getDirectionCategoryLabel(info.categories);
 
       // 扇形を描画（45度の範囲）
       const startAngle = angle - 22.5;
@@ -120,8 +122,8 @@ export default function DirectionMap({ center, directionalReading }: DirectionMa
             ${DIRECTION_NAMES[direction]}（${info.directionName}）
           </h3>
           <div style="margin-bottom: 8px;">
-            <span style="display: inline-block; padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: bold; background-color: ${isGood ? '#d1fae5' : isBad ? '#fee2e2' : '#f3f4f6'}; color: ${isGood ? '#047857' : isBad ? '#b91c1c' : '#6b7280'};">
-              ${isGood ? '吉方位' : isBad ? '凶方位' : '平方位'}
+            <span style="display: inline-block; padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: bold; background-color: ${fillColor}; color: ${color};">
+              ${categoryLabel}
             </span>
           </div>
           <div style="font-size: 12px; color: #6b7280;">
@@ -191,16 +193,28 @@ export default function DirectionMap({ center, directionalReading }: DirectionMa
         <h4 className="font-bold text-sm mb-2 text-gray-800">凡例</h4>
         <div className="space-y-2 text-xs">
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-green-200 border-2 border-green-500 rounded"></div>
-            <span className="text-gray-700">吉方位（推奨）</span>
+            <div className="w-4 h-4 bg-red-100 border-2 border-red-800 rounded"></div>
+            <span className="text-gray-700">大凶（五黄殺・暗剣殺・歳破）</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-red-200 border-2 border-red-500 rounded"></div>
-            <span className="text-gray-700">凶方位（注意）</span>
+            <div className="w-4 h-4 bg-red-50 border-2 border-red-600 rounded"></div>
+            <span className="text-gray-700">凶（本命殺・月破など）</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-gray-200 border-2 border-gray-500 rounded"></div>
-            <span className="text-gray-700">平方位（普通）</span>
+            <div className="w-4 h-4 bg-amber-100 border-2 border-amber-500 rounded"></div>
+            <span className="text-gray-700">注意凶・条件付き凶</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-4 h-4 bg-green-100 border-2 border-green-800 rounded"></div>
+            <span className="text-gray-700">最大吉方</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-4 h-4 bg-green-50 border-2 border-green-600 rounded"></div>
+            <span className="text-gray-700">吉方</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-4 h-4 bg-gray-100 border-2 border-gray-500 rounded"></div>
+            <span className="text-gray-700">吉凶なし</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 bg-blue-500 rounded-full"></div>

@@ -43,7 +43,6 @@ export interface Database {
           getsumesei_star: number;
           nichisei_star: number;
           keishakyu: number;
-          dokaisei: number;
           created_at: string;
           updated_at: string;
         };
@@ -58,7 +57,6 @@ export interface Database {
           getsumesei_star: number;
           nichisei_star: number;
           keishakyu: number;
-          dokaisei: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -73,7 +71,6 @@ export interface Database {
           getsumesei_star?: number;
           nichisei_star?: number;
           keishakyu?: number;
-          dokaisei?: number;
           created_at?: string;
           updated_at?: string;
         };

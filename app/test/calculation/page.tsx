@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { formatJstDate } from '@/lib/fortune/nine-star-ki/koyomi';
 
 const CALC_TYPES = [
   { id: 'KYUSEI_BOARD', name: '九星盤計算' },
@@ -11,7 +12,7 @@ const CALC_TYPES = [
 ];
 
 export default function CalculationTestPage() {
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(formatJstDate(new Date()));
   const [type, setType] = useState('REKICHU');
   const [result, setResult] = useState<any>(null);
   const [loading, setLoading] = useState(false);

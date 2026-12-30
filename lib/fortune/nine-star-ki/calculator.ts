@@ -1,40 +1,27 @@
 /**
  * 九星気学の計算エンジン
- * 本命星・月命星・日命星・傾斜宮・同会星を計算
+ * 本命星・月命星・日命星・傾斜宮・最大吉方を計算
  */
 
 import {
   STAR_NAMES,
   ELEMENT_MAP,
   LUCKY_COLORS,
-  LUCKY_DIRECTIONS,
   CHARACTERISTICS,
-  KEISHAKYU_MAP,
-  MONTH_STAR_TABLES,
-  SETSUIRI_DATES,
-  BASE_YEAR,
-  LOSHU_POSITIONS
+  PALACE_DEFAULT_STAR,
+  CHUKYU_KEISHA,
+  WUXING_OF_STAR,
+  STARS_BY_WUXING,
+  WUXING_NEXT,
+  WUXING_PREV
 } from './constants';
-import { NineStarKiProfile, NineStarKiReading } from '@/types/fortune';
-
-/**
- * 立春の調整
- * 九星気学では立春（2月4日頃）が年の変わり目
- * @param date 生年月日
- * @returns 調整された年
- */
-export function adjustYearForRisshun(date: Date): number {
-  const year = date.getFullYear();
-  const month = date.getMonth() + 1; // JavaScript は 0始まり
-  const day = date.getDate();
-
-  // 2月4日より前は前年扱い
-  if (month < 2 || (month === 2 && day < 4)) {
-    return year - 1;
-  }
-
-  return year;
-}
+import {
+  getKigakuYearMonth,
+  getMonthCenterStar,
+  getYearCenterStar
+} from './koyomi';
+import type { Gender, NineStarKiProfile, NineStarKiReading } from '@/types/fortune';
+import type { PalaceKey } from './constants';
 
 /**
  * 本命星（年命星）を計算
@@ -42,36 +29,7 @@ export function adjustYearForRisshun(date: Date): number {
  * @returns 本命星（1-9）
  */
 export function calculateHonmeiStar(birthDate: Date): number {
-  // 立春調整
-  const adjustedYear = adjustYearForRisshun(birthDate);
-
-  // 基準年からの年数を計算
-  const yearsSince = adjustedYear - BASE_YEAR;
-
-  // 九星は9年周期で逆順に回る
-  let star = 11 - (yearsSince % 9);
-  if (star > 9) star -= 9;
-  if (star <= 0) star += 9;
-
-  return star;
-}
-
-/**
- * 節入り日を考慮した月の調整
- * @param month 月
- * @param day 日
- * @returns 調整された月（0-11）
- */
-function adjustMonthBySetsuiri(month: number, day: number): number {
-  // 節入り日を取得
-  const setsuiri = SETSUIRI_DATES[month - 1];
-
-  // 節入り日より前の場合、前月扱い
-  if (day < setsuiri.day) {
-    return month - 1 === 0 ? 12 : month - 1;
-  }
-
-  return month;
+  return getYearCenterStar(getKigakuYearMonth(birthDate).year);
 }
 
 /**
@@ -81,110 +39,86 @@ function adjustMonthBySetsuiri(month: number, day: number): number {
  * @returns 月命星（1-9）
  */
 export function calculateMonthStar(birthDate: Date, honmeiStar: number): number {
-  const month = birthDate.getMonth() + 1;
-  const day = birthDate.getDate();
-
-  // 節入り日を考慮した月の調整
-  const adjustedMonth = adjustMonthBySetsuiri(month, day);
-
-  // 本命星の月命星テーブルを取得
-  const monthStarTable = MONTH_STAR_TABLES[honmeiStar];
-
-  // 月命星を返す（配列は0始まりなので-1）
-  return monthStarTable[adjustedMonth - 1];
+  return getMonthCenterStar(honmeiStar, getKigakuYearMonth(birthDate).month);
 }
 
 /**
- * 立春の日付を取得
- * @param year 年
- * @returns 立春の日付
+ * 月命星を中宮に置いた盤を作る
+ * @param centerStar 中宮星
+ * @returns 宮ごとの回座星
  */
-function getRisshunDate(year: number): Date {
-  // 簡略化: 2月4日を立春とする
-  // 実際には天文計算が必要だが、ここでは固定値を使用
-  return new Date(year, 1, 4); // 月は0始まりなので1=2月
+function buildBoard(centerStar: number): Record<PalaceKey, number> {
+  const result = {} as Record<PalaceKey, number>;
+
+  for (const [palace, defStar] of Object.entries(PALACE_DEFAULT_STAR) as [PalaceKey, number][]) {
+    const star = ((centerStar + (defStar - 5) - 1) % 9 + 9) % 9 + 1;
+    result[palace] = star;
+  }
+
+  return result;
 }
 
 /**
  * 傾斜宮を計算
- * 本命星の定位置を返す
- * @param honmeiStar 本命星
- * @returns 傾斜宮（1-9）
+ * @param honmei 本命星
+ * @param getsumei 月命星
+ * @param gender 性別。中宮傾斜で本命星・月命星が5の場合のみ必要
+ * @returns 傾斜宮キー
  */
-export function calculateKeishakyu(honmeiStar: number): number {
-  return KEISHAKYU_MAP[honmeiStar];
-}
-
-/**
- * 年の中宮星を計算
- * @param year 年
- * @returns 中宮星（1-9）
- */
-function calculateYearCenterStar(year: number): number {
-  // 立春調整後の年で計算
-  const adjustedYear = year;
-  const yearsSince = adjustedYear - BASE_YEAR;
-
-  // 中宮星は本命星と同じ計算方法
-  let star = 11 - (yearsSince % 9);
-  if (star > 9) star -= 9;
-  if (star <= 0) star += 9;
-
-  return star;
-}
-
-/**
- * 洛書盤上の指定位置にある星を計算
- * @param centerStar 中宮の星
- * @param position 位置（1-9, 5=中宮）
- * @returns その位置にある星
- */
-function calculateStarAtPosition(centerStar: number, position: number): number {
-  // 中宮の場合
-  if (position === 5) {
-    return centerStar;
+export function calculateKeishakyu(
+  honmei: number,
+  getsumei: number,
+  gender: Gender = 'male'
+): PalaceKey {
+  if (honmei === getsumei) {
+    const entry = CHUKYU_KEISHA[honmei];
+    if (entry.default) return entry.default;
+    return gender === 'female' ? entry.female! : entry.male!;
   }
 
-  // 洛書の配置を取得
-  const positions = LOSHU_POSITIONS[centerStar];
-
-  // 位置から星を計算
-  // position: 1=北, 2=北東, 3=東, 4=南東, 5=中宮, 6=南, 7=南西, 8=西, 9=北西
-  const positionIndex = [1, 2, 3, 4, 6, 7, 8, 9].indexOf(position);
-
-  if (positionIndex === -1) {
-    return centerStar; // エラー時は中宮を返す
+  const board = buildBoard(getsumei);
+  for (const [palace, star] of Object.entries(board) as [PalaceKey, number][]) {
+    if (star === honmei) return palace;
   }
 
-  return positions[positionIndex];
+  throw new Error(`Keisha not found: honmei=${honmei} getsumei=${getsumei}`);
 }
 
 /**
- * 同会星を計算
- * 生まれた年の本命星の定位置に回座している星
- * @param birthYear 生年（立春調整済み）
- * @param honmeiStar 本命星
- * @returns 同会星（1-9）
+ * 相性の良い九星（同じ五行・生じる五行・生じられる五行の星）
+ * @param star 星番号
+ * @returns 星番号の一覧（五黄や本人の星も含む）
  */
-export function calculateDokaisei(birthYear: number, honmeiStar: number): number {
-  // 生まれた年の中宮星を計算
-  const yearCenterStar = calculateYearCenterStar(birthYear);
+export function getCompatibleStars(star: number): number[] {
+  const wuxing = WUXING_OF_STAR[star];
+  return [wuxing, WUXING_NEXT[wuxing], WUXING_PREV[wuxing]].flatMap((w) => STARS_BY_WUXING[w]);
+}
 
-  // 本命星の定位置（傾斜宮）を取得
-  const keishakyu = calculateKeishakyu(honmeiStar);
+/**
+ * 最大吉方を計算
+ * 本命星・月命星の両方と相性の良い九星
+ * @param honmei 本命星
+ * @param getsumei 月命星
+ * @returns 最大吉方の星番号
+ */
+export function calculateMaxKippou(honmei: number, getsumei: number): number[] {
+  const getsumeiStars = getCompatibleStars(getsumei);
 
-  // その位置に回座している星を計算
-  const dokaisei = calculateStarAtPosition(yearCenterStar, keishakyu);
-
-  return dokaisei;
+  return getCompatibleStars(honmei).filter(
+    (star) => getsumeiStars.includes(star) && star !== honmei && star !== getsumei && star !== 5
+  );
 }
 
 /**
  * 九星気学の完全なプロフィールを計算
  * @param birthDate 生年月日
+ * @param gender 性別
  * @returns 九星気学プロフィール
  */
-export function calculateNineStarKiProfile(birthDate: Date): NineStarKiProfile {
+export function calculateNineStarKiProfile(
+  birthDate: Date,
+  gender: Gender = 'male'
+): NineStarKiProfile {
   // 本命星を計算
   const honmei = calculateHonmeiStar(birthDate);
 
@@ -192,27 +126,30 @@ export function calculateNineStarKiProfile(birthDate: Date): NineStarKiProfile {
   const getsumesei = calculateMonthStar(birthDate, honmei);
 
   // 傾斜宮を計算
-  const keishakyu = calculateKeishakyu(honmei);
+  const keishakyu = calculateKeishakyu(honmei, getsumesei, gender);
 
-  // 同会星を計算
-  const adjustedYear = adjustYearForRisshun(birthDate);
-  const dokaisei = calculateDokaisei(adjustedYear, honmei);
+  // 最大吉方を計算
+  const maxKippou = calculateMaxKippou(honmei, getsumesei);
 
   return {
     honmei,
     getsumesei,
     keishakyu,
-    dokaisei
+    maxKippou
   };
 }
 
 /**
  * 詳細な九星気学の解釈を生成
  * @param birthDate 生年月日
+ * @param gender 性別
  * @returns 詳細な九星気学の読み取り結果
  */
-export function generateNineStarKiReading(birthDate: Date): NineStarKiReading {
-  const profile = calculateNineStarKiProfile(birthDate);
+export function generateNineStarKiReading(
+  birthDate: Date,
+  gender: Gender = 'male'
+): NineStarKiReading {
+  const profile = calculateNineStarKiProfile(birthDate, gender);
 
   return {
     ...profile,
@@ -220,7 +157,6 @@ export function generateNineStarKiReading(birthDate: Date): NineStarKiReading {
     element: ELEMENT_MAP[profile.honmei],
     characteristics: CHARACTERISTICS[profile.honmei],
     luckyColors: LUCKY_COLORS[profile.honmei],
-    luckyDirections: LUCKY_DIRECTIONS[profile.honmei],
     monthStarName: STAR_NAMES[profile.getsumesei],
     interpretation: {
       personality: `あなたの本命星は${STAR_NAMES[profile.honmei]}です。${ELEMENT_MAP[profile.honmei]}の性質を持ち、${CHARACTERISTICS[profile.honmei].slice(0, 3).join('、')}という特徴があります。`,
@@ -229,12 +165,3 @@ export function generateNineStarKiReading(birthDate: Date): NineStarKiReading {
     }
   };
 }
-
-// テスト用エクスポート
-export const _test = {
-  adjustYearForRisshun,
-  adjustMonthBySetsuiri,
-  getRisshunDate,
-  calculateYearCenterStar,
-  calculateStarAtPosition
-};

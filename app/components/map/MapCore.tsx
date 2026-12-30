@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
+import { useEffect, useRef, useCallback, useState } from 'react';
 import L from 'leaflet';
 import type { DirectionalReading } from '@/lib/fortune/directional/calculator';
 import type { DirectionKey } from '@/lib/fortune/directional/constants';
-import { QUALITY_COLORS } from '@/lib/fortune/directional/constants';
-import { DIRECTION_COLOR_HEX } from '@/lib/fortune/directional/colors';
+import { DIRECTION_COLOR_HEX, DIRECTION_CATEGORY_LABEL, isHiddenOnMap } from '@/lib/fortune/directional/colors';
+import { getDirectionWords, type DirectionWord } from '@/lib/fortune/directional/direction-words';
+import { DirectionWordsText } from '../DirectionBoard';
 import {
   greatCircleLine,
   rhumbLine,
@@ -18,8 +19,103 @@ import {
   getDirectionLabel,
 } from '@/lib/fortune/directional/geodesic';
 
+const JP_CENTER_LON = 138.97;
+const JP_MAP_BOUNDS: L.LatLngBoundsExpression = [[-85, JP_CENTER_LON - 180], [85, JP_CENTER_LON + 180]];
+const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const MAP_SECTOR_CLIP_SVG_ID = 'map-sector-clip-svg';
+const MAP_SECTOR_CLIP_PATH_ID = 'map-sector-clip';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const MAP_SINGLE_BOARD_FILL_OPACITY = 0.09;
+const MAP_MULTI_BOARD_FILL_OPACITY = 0.05;
+const LG_BREAKPOINT_PX = 1024;
+const DESKTOP_COMPASS_CANVAS_SIZE = 150;
+const MOBILE_COMPASS_CANVAS_SIZE = 100;
+
+type LeafletDefaultIconPrototype = L.Icon.Default & { _getIconUrl?: unknown };
+type DeviceOrientationPermissionState = 'granted' | 'denied' | 'default';
+type DeviceOrientationEventConstructorWithPermission = typeof DeviceOrientationEvent & {
+  requestPermission?: () => Promise<DeviceOrientationPermissionState>;
+};
+type OrientationStatus = 'idle' | 'enabled' | 'denied' | 'unsupported';
+
+function getMapFillOpacity(readingCount: number): number {
+  return readingCount > 1 ? MAP_MULTI_BOARD_FILL_OPACITY : MAP_SINGLE_BOARD_FILL_OPACITY;
+}
+
+function hexToRgba(hex: string, opacity: number): string {
+  const raw = hex.replace('#', '');
+  const r = parseInt(raw.slice(0, 2), 16);
+  const g = parseInt(raw.slice(2, 4), 16);
+  const b = parseInt(raw.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${opacity})`;
+}
+
+function getCompassCanvasSize(): number {
+  if (typeof window === 'undefined') return DESKTOP_COMPASS_CANVAS_SIZE;
+  return window.innerWidth < LG_BREAKPOINT_PX
+    ? MOBILE_COMPASS_CANVAS_SIZE
+    : DESKTOP_COMPASS_CANVAS_SIZE;
+}
+
+function normalizeLonAround(lon: number, center: number): number {
+  let d = lon - center;
+  while (d > 180) d -= 360;
+  while (d < -180) d += 360;
+  return center + d;
+}
+function splitAtJpAntimeridian(latlngs: L.LatLng[]): L.LatLng[][] {
+  // Split a polyline at the Japan-centered antimeridian (JP_CENTER_LON ± 180)
+  const segments: L.LatLng[][] = [];
+  let current: L.LatLng[] = [];
+  for (let i = 0; i < latlngs.length; i++) {
+    const normLon = normalizeLonAround(latlngs[i].lng, JP_CENTER_LON);
+    const normPt = L.latLng(latlngs[i].lat, normLon);
+    if (current.length > 0) {
+      const prevLon = current[current.length - 1].lng;
+      if (Math.abs(normLon - prevLon) > 180) {
+        segments.push(current);
+        current = [];
+      }
+    }
+    current.push(normPt);
+  }
+  if (current.length > 0) segments.push(current);
+  return segments;
+}
+
+function ensureMapSectorClipPath(): SVGClipPathElement {
+  const existingClipPath = document.querySelector<SVGClipPathElement>(`#${MAP_SECTOR_CLIP_PATH_ID}`);
+  if (existingClipPath?.namespaceURI === SVG_NS && existingClipPath.tagName.toLowerCase() === 'clippath') {
+    return existingClipPath;
+  }
+
+  let clipSvg = document.getElementById(MAP_SECTOR_CLIP_SVG_ID) as SVGSVGElement | null;
+  if (!clipSvg) {
+    clipSvg = document.createElementNS(SVG_NS, 'svg');
+    clipSvg.id = MAP_SECTOR_CLIP_SVG_ID;
+    clipSvg.setAttribute('width', '0');
+    clipSvg.setAttribute('height', '0');
+    clipSvg.setAttribute('aria-hidden', 'true');
+    clipSvg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;';
+    document.body.appendChild(clipSvg);
+  }
+
+  let defs = clipSvg.querySelector('defs');
+  if (!defs) {
+    defs = document.createElementNS(SVG_NS, 'defs');
+    clipSvg.appendChild(defs);
+  }
+
+  const clipPath = document.createElementNS(SVG_NS, 'clipPath');
+  clipPath.id = MAP_SECTOR_CLIP_PATH_ID;
+  clipPath.setAttribute('clipPathUnits', 'userSpaceOnUse');
+  defs.appendChild(clipPath);
+  return clipPath;
+}
+
 // Leafletデフォルトアイコン修正
-delete (L.Icon.Default.prototype as any)._getIconUrl;
+delete (L.Icon.Default.prototype as LeafletDefaultIconPrototype)._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
   iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
@@ -78,14 +174,11 @@ const DIRECTION_CENTER_ANGLES: Record<DirectionKey, number> = {
   S: 180, SW: 225, W: 270, NW: 315, CENTER: 0,
 };
 
-// 複数命星モードを重ねるときの線種（本命=実線、月命=破線、日命=点線）
-const LINE_DASHES: (string | undefined)[] = [undefined, '8 4', '2 4'];
-
 interface HoverEntry {
   modeName: string;
   modeColor: string;
   qualityColor: string;
-  qualityLabel: string;
+  words: DirectionWord[];
   reason: string;
 }
 
@@ -101,7 +194,6 @@ export default function MapCore({
   settings,
   showMarkers,
   onMapClick,
-  onOriginChange,
   flyToOrigin,
   flyToDestination,
   onFlyDone,
@@ -117,7 +209,9 @@ export default function MapCore({
   const pinMarkerRef = useRef<L.Marker | null>(null);
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [deviceHeading, setDeviceHeading] = useState<number>(0);
+  const [orientationStatus, setOrientationStatus] = useState<OrientationStatus>('idle');
   const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number } | null>(null);
+  const [compassCanvasSize, setCompassCanvasSize] = useState(DESKTOP_COMPASS_CANVAS_SIZE);
   const compassCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const applyDecl = useCallback((angle: number) => {
@@ -131,8 +225,50 @@ export default function MapCore({
     return directionalReadings[0].reading.directions;
   }, [directionalReadings]);
 
-  // デバイスの方位角取得
+  const updateCompassCanvasSize = useCallback(() => {
+    const canvas = compassCanvasRef.current;
+    if (!canvas) return;
+
+    const size = getCompassCanvasSize();
+    if (canvas.width !== size || canvas.height !== size) {
+      canvas.width = size;
+      canvas.height = size;
+    }
+    canvas.style.width = `${size}px`;
+    canvas.style.height = `${size}px`;
+    setCompassCanvasSize(prev => prev === size ? prev : size);
+  }, []);
+
+  const enableDeviceOrientation = useCallback(async () => {
+    const OrientationEvent = typeof DeviceOrientationEvent !== 'undefined'
+      ? DeviceOrientationEvent as DeviceOrientationEventConstructorWithPermission
+      : undefined;
+
+    if (!OrientationEvent) {
+      setOrientationStatus('unsupported');
+      return;
+    }
+
+    if (OrientationEvent.requestPermission) {
+      try {
+        const permission = await OrientationEvent.requestPermission();
+        if (permission !== 'granted') {
+          setOrientationStatus('denied');
+          return;
+        }
+      } catch {
+        setOrientationStatus('denied');
+        return;
+      }
+    }
+
+    setOrientationStatus('enabled');
+  }, []);
+
+  // デバイスの方位角取得（モバイルの明示操作後のみ）
   useEffect(() => {
+    if (orientationStatus !== 'enabled') return;
+
     const handleDeviceOrientation = (event: DeviceOrientationEvent) => {
       if (event.alpha !== null) {
         const heading = event.alpha; // 0-360度
@@ -140,29 +276,12 @@ export default function MapCore({
       }
     };
 
-    const requestPermission = async () => {
-      if (typeof DeviceOrientationEvent !== 'undefined' && (DeviceOrientationEvent as any).requestPermission) {
-        try {
-          const permission = await (DeviceOrientationEvent as any).requestPermission();
-          if (permission === 'granted') {
-            window.addEventListener('deviceorientation', handleDeviceOrientation);
-          }
-        } catch {
-          // ユーザーがいずれにしても拒否できるため、リスナーを追加
-          window.addEventListener('deviceorientation', handleDeviceOrientation);
-        }
-      } else {
-        // 古いブラウザはそのままリスナー追加
-        window.addEventListener('deviceorientation', handleDeviceOrientation);
-      }
-    };
-
-    requestPermission();
+    window.addEventListener('deviceorientation', handleDeviceOrientation);
 
     return () => {
       window.removeEventListener('deviceorientation', handleDeviceOrientation);
     };
-  }, []);
+  }, [orientationStatus]);
 
   // 地図初期化
   useEffect(() => {
@@ -178,11 +297,28 @@ export default function MapCore({
 
     const map = L.map(containerRef.current, {
       zoomControl: settings.showControls,
-    }).setView([35.6762, 139.6503], 6);
+      worldCopyJump: false,
+      maxBounds: JP_MAP_BOUNDS,
+      maxBoundsViscosity: 1.0,
+      attributionControl: false, // 地図右下のLeaflet/OSM表記を非表示
+    }).setView([36.49, 138.97], 6);
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    L.tileLayer(TILE_URL, {
+      attribution: TILE_ATTRIBUTION,
       maxZoom: 19,
+      noWrap: false,
+    }).addTo(map);
+
+    const grayPane = map.createPane('grayPane');
+    grayPane.style.zIndex = '300';
+    grayPane.style.pointerEvents = 'none';
+    // 色付き扇形内の地図色は「薄め（明度・彩度を控えめに落とす）」して、扇形カラーと両立
+    grayPane.style.filter = 'brightness(1.1) saturate(0.7) contrast(0.95)';
+    L.tileLayer(TILE_URL, {
+      attribution: TILE_ATTRIBUTION,
+      maxZoom: 19,
+      noWrap: false,
+      pane: 'grayPane',
     }).addTo(map);
 
     // 地図クリックは「印（ピン）」を立てるだけ。起点/目的地の決定は左カラムで行う
@@ -198,7 +334,7 @@ export default function MapCore({
       const adjustedBearing = applyDecl(bearing);
       const pts = greatCircleLine(origin.lat, origin.lng, adjustedBearing, 3000000, 30);
       if (trackLineRef.current) {
-        (trackLineRef.current as any).setLatLngs(pts);
+        trackLineRef.current.setLatLngs(pts);
       } else {
         trackLineRef.current = L.polyline(pts, {
           color: '#f59e0b', weight: 1.5, dashArray: '6,4', opacity: 0.8,
@@ -215,16 +351,17 @@ export default function MapCore({
     setMapCenter({ lat: map.getCenter().lat, lng: map.getCenter().lng });
 
     // コンパスコントロール追加
-    const CompassControl = L.Control.extend({
-      onAdd(map: L.Map) {
+    const CompassControl = (L.Control.extend as any)({
+      onAdd(_map: L.Map) {
         const container = L.DomUtil.create('div', 'leaflet-control leaflet-bar');
         const canvas = document.createElement('canvas');
-        canvas.width = 150;
-        canvas.height = 150;
+        canvas.setAttribute('aria-label', '方位コンパス');
+        canvas.title = '方位コンパス';
         canvas.style.display = 'block';
         canvas.style.borderRadius = '50%';
         canvas.style.boxShadow = '0 3px 10px rgba(0,0,0,.35)';
         compassCanvasRef.current = canvas;
+        updateCompassCanvasSize();
         container.appendChild(canvas);
 
         container.style.cursor = 'default';
@@ -233,14 +370,20 @@ export default function MapCore({
 
         return container;
       },
-    });
+    }) as new (options: L.ControlOptions) => L.Control;
 
-    const compass = new (CompassControl as any)({ position: 'bottomright' });
+    const compass = new CompassControl({ position: 'bottomright' });
     compass.addTo(map);
 
     mapRef.current = map;
     return () => { map.remove(); mapRef.current = null; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [updateCompassCanvasSize]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    updateCompassCanvasSize();
+    window.addEventListener('resize', updateCompassCanvasSize);
+    return () => window.removeEventListener('resize', updateCompassCanvasSize);
+  }, [updateCompassCanvasSize]);
 
   // コンパス描画（方位盤オーバービュー）
   useEffect(() => {
@@ -249,11 +392,11 @@ export default function MapCore({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const W = canvas.width;   // 150
-    const H = canvas.height;  // 150
+    const W = canvas.width;
+    const H = canvas.height;
     const cx = W / 2;
     const cy = H / 2;
-    const outerR = 66;  // セクター外径
+    const outerR = W / 2 - 9;  // 150px時は従来通り66px、モバイル100px時は41px
 
     ctx.clearRect(0, 0, W, H);
 
@@ -275,14 +418,16 @@ export default function MapCore({
     const SECTOR_WIDTH = 45;
 
     SECTOR_BEARINGS.forEach(bearingDeg => {
-      let fillColor = '#e2e8f0';
+      let fillStyle = 'rgba(226,232,240,0)';
       if (directions.length > 0) {
         const nearest = directions.reduce((prev, curr) => {
           const dp = Math.abs(((bearingDeg - DIRECTION_CENTER_ANGLES[prev.direction] + 180) % 360) - 180);
           const dc = Math.abs(((bearingDeg - DIRECTION_CENTER_ANGLES[curr.direction] + 180) % 360) - 180);
           return dc < dp ? curr : prev;
         });
-        fillColor = settings.showColors ? QUALITY_COLORS[nearest.quality] : '#cbd5e1';
+        const isNormal = isHiddenOnMap(nearest.topCategory);
+        const fillOpacity = settings.showColors && !isNormal ? getMapFillOpacity(directionalReadings.length) : 0;
+        fillStyle = hexToRgba(DIRECTION_COLOR_HEX[nearest.topCategory], fillOpacity);
       }
 
       const startRad = ((bearingDeg - SECTOR_WIDTH / 2) - 90) * (Math.PI / 180);
@@ -293,7 +438,7 @@ export default function MapCore({
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, outerR, startRad, endRad);
       ctx.closePath();
-      ctx.fillStyle = fillColor + 'bb'; // 73% opacity
+      ctx.fillStyle = fillStyle;
       ctx.fill();
 
       // セクター境界線
@@ -383,15 +528,15 @@ export default function MapCore({
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-  }, [directionalReadings, settings.showColors, mapCenter, origin, deviceHeading]);
+  }, [directionalReadings, settings.showColors, mapCenter, origin, deviceHeading, compassCanvasSize]);
 
   // 地図コントロール表示切替
   useEffect(() => {
     if (!mapRef.current) return;
     if (settings.showControls) {
-      (mapRef.current as any).zoomControl?.addTo(mapRef.current);
+      mapRef.current.zoomControl?.addTo(mapRef.current);
     } else {
-      (mapRef.current as any).zoomControl?.remove();
+      mapRef.current.zoomControl?.remove();
     }
   }, [settings.showControls]);
 
@@ -517,6 +662,7 @@ export default function MapCore({
       layer.addTo(map);
       layersRef.current.push(layer);
     };
+    const coloredSectorPts: L.LatLngExpression[][] = [];
 
     // 起点マーカー
     if (showMarkers) {
@@ -540,10 +686,6 @@ export default function MapCore({
       }).bindPopup(`<strong>⛳ 目的地</strong><br/>方位: ${label}（${Math.round(bearing)}°）`));
     }
 
-    const sectorAngles = DIVISION_ANGLES[settings.division];
-    const sectorWidth = 360 / sectorAngles.length;
-    const LINE_DASHES: (string | undefined)[] = [undefined, '8,4', '2,4'];
-
     const toQualityLabel = (q: string) =>
       q === 'excellent' ? '大吉' : q === 'good' ? '吉' : q === 'neutral' ? '平' : q === 'caution' ? '小凶' : '凶';
 
@@ -554,9 +696,8 @@ export default function MapCore({
       const sectorAngles = DIVISION_ANGLES[settings.division];
       const halfWidths   = DIVISION_HALF_WIDTHS[settings.division];
 
-      directionalReadings.forEach(({ modeName, modeColor, reading }, readingIdx) => {
+      directionalReadings.forEach(({ reading }) => {
         const directions = reading.directions.filter(d => d.direction !== 'CENTER');
-        const dashArray = LINE_DASHES[readingIdx % LINE_DASHES.length];
 
         // ① カラーゾーン
         sectorAngles.forEach((bearingDeg, sectorIdx) => {
@@ -568,8 +709,8 @@ export default function MapCore({
           // 方位盤と同じ分類カテゴリだが、マップは半透明オーバーレイなので濃い側のパレット(DIRECTION_COLOR_HEX)を使う
           const color = DIRECTION_COLOR_HEX[nearest.topCategory];
           // カラーオーバーレイ off／普通カテゴリ（吉でも凶でもない方位）は塗りを描画しない
-          const isNormal = nearest.topCategory === 'normal';
-          const fillOp = (settings.showColors && !isNormal) ? (directionalReadings.length > 1 ? 0.09 : 0.14) : 0;
+          const isNormal = isHiddenOnMap(nearest.topCategory);
+          const fillOp = (settings.showColors && !isNormal) ? getMapFillOpacity(directionalReadings.length) : 0;
           const dirLabel = settings.division === '24'
             ? NIJUSHISAN.find(m => m.angle === bearingDeg)?.label ?? `${bearingDeg}°`
             : nearest.directionName;
@@ -577,17 +718,29 @@ export default function MapCore({
           const halfWidth  = halfWidths[sectorIdx];
           const startAngle = bearingDeg - halfWidth;
           const endAngle   = bearingDeg + halfWidth;
-          const sideSteps  = 20;
           const sectorLineFunc = settings.lineType === 'rhumb' ? rhumbLine : greatCircleLine;
+
+          // 境界線（対蹠点までの長い線）と扇形塗りエッジを「同じサンプリング」で生成して完全一致させる
+          // 1. 境界線を高密度で生成
+          const BOUNDARY_DIST = 20015000;
+          const boundarySteps = 128;
+          const leftBoundaryRaw  = sectorLineFunc(origin.lat, origin.lng, applyDecl(startAngle), BOUNDARY_DIST, boundarySteps);
+          const rightBoundaryRaw = sectorLineFunc(origin.lat, origin.lng, applyDecl(endAngle),   BOUNDARY_DIST, boundarySteps);
+          // 2. 扇形塗りエッジは境界線の先頭部分（sectorDist の範囲）をスライスして導出
+          //    → サンプル点が完全に一致するため、境界線polylineと扇形塗りエッジが視覚的にぴったり重なる
+          const sectorSampleCount = Math.ceil(boundarySteps * sectorDist / BOUNDARY_DIST);
+          const leftSide  = leftBoundaryRaw.slice(0, sectorSampleCount + 1);
+          const rightSide = rightBoundaryRaw.slice(0, sectorSampleCount + 1);
 
           // 外側のアーク（円弧）は描かず、左右の放射線の外端を直線で結んで閉じる
           // （地図上に「丸の外周」が出ないようにする）
-          const leftSide = sectorLineFunc(origin.lat, origin.lng, applyDecl(startAngle), sectorDist, sideSteps);
-          const rightSide = sectorLineFunc(origin.lat, origin.lng, applyDecl(endAngle), sectorDist, sideSteps);
           const sectorPts: L.LatLngExpression[] = [
             ...leftSide,
             ...[...rightSide].reverse(),
           ];
+          if (settings.showColors && !isNormal) {
+            coloredSectorPts.push(sectorPts);
+          }
 
           // 塗りつぶしのみ（外周＝外端どうしを結ぶ輪郭線は描かない）
           const sector = L.polygon(
@@ -595,9 +748,16 @@ export default function MapCore({
             { stroke: false, fillColor: color, fillOpacity: fillOp, bubblingMouseEvents: true }
           );
 
-          // 境界線（中心→外への放射線）は扇形塗りと同じ leftSide/rightSide を使う
-          addLayer(L.polyline(leftSide, { color: 'rgba(0,0,0,0.45)', weight: 1.2, interactive: false }));
-          addLayer(L.polyline(rightSide, { color: 'rgba(0,0,0,0.45)', weight: 1.2, interactive: false }));
+          // 境界線は対蹠点まで延長（≈20,015km）。leftBoundaryRaw/rightBoundaryRaw を L.latLng 化
+          const leftBoundary  = leftBoundaryRaw.map(([lat, lng]) => L.latLng(lat, lng));
+          const rightBoundary = rightBoundaryRaw.map(([lat, lng]) => L.latLng(lat, lng));
+
+          splitAtJpAntimeridian(leftBoundary).forEach(seg => {
+            if (seg.length >= 2) addLayer(L.polyline(seg, { color: 'rgba(0,0,0,0.45)', weight: 1.2, interactive: false }));
+          });
+          splitAtJpAntimeridian(rightBoundary).forEach(seg => {
+            if (seg.length >= 2) addLayer(L.polyline(seg, { color: 'rgba(0,0,0,0.45)', weight: 1.2, interactive: false }));
+          });
 
           sector.on('mouseover', () => {
             // ホバー時に全 reading の情報を収集
@@ -608,11 +768,18 @@ export default function MapCore({
                 const dc = Math.abs(((bearingDeg - DIRECTION_CENTER_ANGLES[c.direction] + 180) % 360) - 180);
                 return dc < dp ? c : p;
               });
+              const words = getDirectionWords({
+                categories: near.categories,
+                houiShinNames: near.houiShinNames,
+                mode: 'kichikyou',
+              });
               return {
                 modeName: mn,
                 modeColor: mc,
-                qualityColor: settings.showColors ? QUALITY_COLORS[near.quality] : '#9ca3af',
-                qualityLabel: toQualityLabel(near.quality),
+                // ホバー表示の色は扇形塗りと同じ topCategory、文字は方位盤と同じ語
+                qualityColor: settings.showColors ? DIRECTION_COLOR_HEX[near.topCategory] : '#9ca3af',
+                // 色を消す設定のときは、語ごとの色も付けず、全部を上の灰色で出す
+                words: settings.showColors ? words : words.map((word): DirectionWord => ({ ...word, tone: 'category' })),
                 reason: near.reason,
               };
             });
@@ -649,11 +816,69 @@ export default function MapCore({
       }));
     }
 
+    const grayPane = map.getPane('grayPane');
+    if (!grayPane) return;
+
+    const refreshSectorClip = () => {
+      const clipPath = ensureMapSectorClipPath();
+      clipPath.replaceChildren();
+
+      coloredSectorPts.forEach((sectorPts) => {
+        const pixels = sectorPts.map(latlng => map.latLngToLayerPoint(latlng));
+        const d = `M ${pixels.map(p => `${p.x},${p.y}`).join(' L ')} Z`;
+        const path = document.createElementNS(SVG_NS, 'path');
+        path.setAttribute('d', d);
+        clipPath.appendChild(path);
+      });
+
+      grayPane.style.clipPath = `url(#${MAP_SECTOR_CLIP_PATH_ID})`;
+      grayPane.style.setProperty('-webkit-clip-path', `url(#${MAP_SECTOR_CLIP_PATH_ID})`);
+    };
+
+    refreshSectorClip();
+    map.on('zoomend moveend', refreshSectorClip);
+
+    return () => {
+      map.off('zoomend moveend', refreshSectorClip);
+    };
+
   }, [origin, destination, directionalReadings, settings, showMarkers, applyDecl]);
 
   return (
-    <div className="relative w-full h-full" style={{ minHeight: '400px' }}>
+    <div className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" />
+
+      <button
+        type="button"
+        onClick={enableDeviceOrientation}
+        disabled={orientationStatus === 'unsupported'}
+        aria-pressed={orientationStatus === 'enabled'}
+        aria-label={
+          orientationStatus === 'enabled'
+            ? '方位センサー（有効）'
+            : orientationStatus === 'denied'
+              ? '方位センサー（許可が必要です）'
+              : orientationStatus === 'unsupported'
+                ? '方位センサー（非対応）'
+                : '方位センサーを有効化'
+        }
+        title={
+          orientationStatus === 'enabled'
+            ? '方位センサー ON（端末の向きで地図が回転）'
+            : orientationStatus === 'denied'
+              ? '方位センサーの許可が必要です'
+              : '方位センサーを有効化（端末の向きで地図が回転）'
+        }
+        className={`lg:hidden absolute bottom-4 left-4 z-[1000] flex items-center justify-center rounded-full border w-11 h-11 text-lg shadow-lg transition-colors ${
+          orientationStatus === 'enabled'
+            ? 'bg-indigo-600 text-white border-indigo-600'
+            : orientationStatus === 'unsupported'
+              ? 'bg-slate-200 text-slate-400 border-slate-300'
+              : 'bg-slate-800/90 text-white border-slate-900 backdrop-blur-sm'
+        }`}
+      >
+        <span aria-hidden>🧭</span>
+      </button>
 
       {/* 方位情報パネル（左下固定） */}
       {hoverInfo && (
@@ -664,7 +889,10 @@ export default function MapCore({
               <div className="w-2 h-2 rounded-full mt-0.5 flex-shrink-0" style={{ background: entry.modeColor }} />
               <div className="min-w-0">
                 <span className="text-xs font-bold" style={{ color: entry.qualityColor }}>
-                  {entry.modeName}: {entry.qualityLabel}
+                  {entry.modeName}:{' '}
+                  {entry.words.length > 0
+                    ? <DirectionWordsText words={entry.words} separator="・" />
+                    : DIRECTION_CATEGORY_LABEL.normal}
                 </span>
                 <p className="text-[10px] text-slate-400 leading-snug">{entry.reason}</p>
               </div>

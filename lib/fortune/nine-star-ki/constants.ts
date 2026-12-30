@@ -28,6 +28,48 @@ export const ELEMENT_MAP: Record<number, '水' | '土' | '木' | '金' | '火'> 
   9: '火'
 };
 
+export type Wuxing = 'wood' | 'fire' | 'earth' | 'metal' | 'water';
+export type PalaceKey = 'kan' | 'kon' | 'shin' | 'son' | 'chu' | 'ken' | 'da' | 'gon' | 'ri';
+
+// 九星の五行分類
+export const WUXING_OF_STAR: Record<number, Wuxing> = {
+  1: 'water',
+  2: 'earth',
+  3: 'wood',
+  4: 'wood',
+  5: 'earth',
+  6: 'metal',
+  7: 'metal',
+  8: 'earth',
+  9: 'fire'
+};
+
+// 五行ごとの九星
+export const STARS_BY_WUXING: Record<Wuxing, number[]> = {
+  wood: [3, 4],
+  fire: [9],
+  earth: [2, 5, 8],
+  metal: [6, 7],
+  water: [1]
+};
+
+// 五行の相生順
+export const WUXING_NEXT: Record<Wuxing, Wuxing> = {
+  wood: 'fire',
+  fire: 'earth',
+  earth: 'metal',
+  metal: 'water',
+  water: 'wood'
+};
+
+export const WUXING_PREV: Record<Wuxing, Wuxing> = {
+  wood: 'water',
+  fire: 'wood',
+  earth: 'fire',
+  metal: 'earth',
+  water: 'metal'
+};
+
 // ラッキーカラー
 export const LUCKY_COLORS: Record<number, string[]> = {
   1: ['白', '黒', '青'],
@@ -39,19 +81,6 @@ export const LUCKY_COLORS: Record<number, string[]> = {
   7: ['赤', 'ピンク', '金'],
   8: ['白', '黄', '茶'],
   9: ['紫', '赤', 'オレンジ']
-};
-
-// 基本的なラッキー方位（本命星ベース）
-export const LUCKY_DIRECTIONS: Record<number, string[]> = {
-  1: ['北', '南東'],
-  2: ['南西', '北東'],
-  3: ['東', '南'],
-  4: ['南東', '北'],
-  5: ['南西', '北東'],
-  6: ['北西', '西'],
-  7: ['西', '北西'],
-  8: ['北東', '南西'],
-  9: ['南', '東']
 };
 
 // 性格の特徴
@@ -67,68 +96,41 @@ export const CHARACTERISTICS: Record<number, string[]> = {
   9: ['情熱的', '芸術的センスがある', '直感的', '華やか', '感情的']
 };
 
-// 傾斜宮のマッピング（本命星の定位置）
-export const KEISHAKYU_MAP: Record<number, number> = {
-  1: 1,  // 一白水星 → 北（坎宮）
-  2: 8,  // 二黒土星 → 南西（坤宮）
-  3: 3,  // 三碧木星 → 東（震宮）
-  4: 4,  // 四緑木星 → 南東（巽宮）
-  5: 5,  // 五黄土星 → 中央（中宮）
-  6: 6,  // 六白金星 → 北西（乾宮）
-  7: 7,  // 七赤金星 → 西（兌宮）
-  8: 2,  // 八白土星 → 北東（艮宮）
-  9: 9   // 九紫火星 → 南（離宮）
+// 後天定位盤の宮と定位置星
+export const PALACE_DEFAULT_STAR: Record<PalaceKey, number> = {
+  kan: 1,
+  kon: 2,
+  shin: 3,
+  son: 4,
+  chu: 5,
+  ken: 6,
+  da: 7,
+  gon: 8,
+  ri: 9
 };
 
-// 月命星テーブル（本命星ごとに12ヶ月の月命星を定義）
-// 各月は節入り日から始まる (インデックス 0=1月, 1=2月(立春/寅月), ..., 11=12月(大雪/子月))
-export const MONTH_STAR_TABLES: Record<number, number[]> = {
-  // 一・四・七 グループ: 寅月(2月)は 八白(8)から逆順
-  1: [6, 8, 7, 6, 5, 4, 3, 2, 1, 9, 8, 7],
-  4: [6, 8, 7, 6, 5, 4, 3, 2, 1, 9, 8, 7],
-  7: [6, 8, 7, 6, 5, 4, 3, 2, 1, 9, 8, 7],
-
-  // 二・五・八 グループ: 寅月(2月)は 二黒(2)から逆順
-  2: [9, 2, 1, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-  5: [9, 2, 1, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-  8: [9, 2, 1, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-
-  // 三・六・九 グループ: 寅月(2月)は 五黄(5)から逆順
-  3: [3, 5, 4, 3, 2, 1, 9, 8, 7, 6, 5, 4],
-  6: [3, 5, 4, 3, 2, 1, 9, 8, 7, 6, 5, 4],
-  9: [3, 5, 4, 3, 2, 1, 9, 8, 7, 6, 5, 4]
+// 本命星と月命星が同じ場合の中宮傾斜
+export const CHUKYU_KEISHA: Record<number, { male?: PalaceKey; female?: PalaceKey; default?: PalaceKey }> = {
+  1: { default: 'ri' },
+  2: { default: 'ken' },
+  3: { default: 'son' },
+  4: { default: 'shin' },
+  5: { male: 'da', female: 'ken' },
+  6: { default: 'kon' },
+  7: { default: 'gon' },
+  8: { default: 'da' },
+  9: { default: 'kan' }
 };
 
-// 節入り日の目安（月ごと）
-// 実際の節入り日は年によって1-2日ずれる可能性がある
-export const SETSUIRI_DATES = [
-  { month: 1, day: 6 },   // 小寒
-  { month: 2, day: 4 },   // 立春
-  { month: 3, day: 6 },   // 啓蟄
-  { month: 4, day: 5 },   // 清明
-  { month: 5, day: 6 },   // 立夏
-  { month: 6, day: 6 },   // 芒種
-  { month: 7, day: 7 },   // 小暑
-  { month: 8, day: 8 },   // 立秋
-  { month: 9, day: 8 },   // 白露
-  { month: 10, day: 8 },  // 寒露
-  { month: 11, day: 7 },  // 立冬
-  { month: 12, day: 7 }   // 大雪
-];
-
-// 基準年（計算の開始点）
-export const BASE_YEAR = 1917;  // 九星気学の計算基準年（1977年=五黄土星を基準に逆算）
-
-// 洛書の配置（中宮の星による各方位の星の配置）
-// key: 中宮の星, value: [北, 北東, 東, 南東, 南, 南西, 西, 北西]
-export const LOSHU_POSITIONS: Record<number, number[]> = {
-  1: [1, 3, 8, 4, 9, 2, 7, 6],
-  2: [2, 4, 9, 5, 1, 3, 8, 7],
-  3: [3, 5, 1, 6, 2, 4, 9, 8],
-  4: [4, 6, 2, 7, 3, 5, 1, 9],
-  5: [5, 7, 3, 8, 4, 6, 2, 1],
-  6: [6, 8, 4, 9, 5, 7, 3, 2],
-  7: [7, 9, 5, 1, 6, 8, 4, 3],
-  8: [8, 1, 6, 2, 7, 9, 5, 4],
-  9: [9, 2, 7, 3, 8, 1, 6, 5]
+// 宮の表示名
+export const PALACE_DISPLAY: Record<PalaceKey, string> = {
+  kan: '坎宮',
+  kon: '坤宮',
+  shin: '震宮',
+  son: '巽宮',
+  chu: '中宮',
+  ken: '乾宮',
+  da: '兌宮',
+  gon: '艮宮',
+  ri: '離宮'
 };

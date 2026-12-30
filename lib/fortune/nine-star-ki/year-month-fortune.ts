@@ -3,7 +3,14 @@
  * Year and Month Fortune Calculation
  */
 
-import { STAR_NAMES, ELEMENT_MAP, LOSHU_POSITIONS } from './constants';
+import { STAR_NAMES, ELEMENT_MAP } from './constants';
+import { getYearCenterStar } from './koyomi';
+import { generateDirectionalReading, type DirectionAnalysis } from '../directional/calculator';
+import {
+  CATEGORY_PRIORITY,
+  DIRECTION_CATEGORY_LABEL,
+  isKyouCategory,
+} from '../directional/colors';
 
 export type FortuneLevel = 'excellent' | 'good' | 'neutral' | 'caution' | 'challenging';
 
@@ -45,109 +52,68 @@ export interface YearFortune {
 }
 
 /**
- * 年の中宮星を計算
- * Calculate the center star for a given year
- */
-export function calculateYearStar(year: number): number {
-  // 九星気学では、年の九星は9年周期で巡る
-  // 基準: 2026年 = 七赤金星
-  const baseYear = 2026;
-  const baseStar = 7;
-
-  const yearDiff = year - baseYear;
-
-  // 年が進むと星は逆行する（9→8→7...→1→9）
-  // JavaScriptの%演算子は負の数に対して負の結果を返すので調整が必要
-  let centerStar = baseStar - yearDiff;
-
-  // 1-9の範囲に収める
-  while (centerStar > 9) {
-    centerStar -= 9;
-  }
-  while (centerStar < 1) {
-    centerStar += 9;
-  }
-
-  return centerStar;
-}
-
-/**
- * 月の中宮星を計算
- * Calculate the center star for a given month
- */
-export function calculateMonthStar(year: number, month: number): number {
-  // 月の九星は年の九星によって決まる
-  // 2月(立春)から始まる
-  const yearStar = calculateYearStar(year);
-
-  // 2月を起点として、月ごとに星が変わる
-  // 年星によって月星の配列が異なる
-  const monthStarSequence = getMonthStarSequence(yearStar);
-
-  // monthStarSequenceが取得できない場合のエラーハンドリング
-  if (!monthStarSequence) {
-    console.error(`Invalid yearStar: ${yearStar}`);
-    return 5; // デフォルトとして五黄土星を返す
-  }
-
-  // 2月=index 0, 3月=index 1, ... 1月=index 11
-  const monthIndex = month >= 2 ? month - 2 : month + 10;
-
-  return monthStarSequence[monthIndex];
-}
-
-/**
- * 年星に基づく月星の配列を取得
- */
-function getMonthStarSequence(yearStar: number): number[] {
-  // 各年星に対応する2月から始まる月星の配列
-  const sequences: Record<number, number[]> = {
-    1: [8, 7, 6, 5, 4, 3, 2, 1, 9, 8, 7, 6],
-    2: [5, 4, 3, 2, 1, 9, 8, 7, 6, 5, 4, 3],
-    3: [2, 1, 9, 8, 7, 6, 5, 4, 3, 2, 1, 9],
-    4: [8, 7, 6, 5, 4, 3, 2, 1, 9, 8, 7, 6],
-    5: [5, 4, 3, 2, 1, 9, 8, 7, 6, 5, 4, 3],
-    6: [2, 1, 9, 8, 7, 6, 5, 4, 3, 2, 1, 9],
-    7: [8, 7, 6, 5, 4, 3, 2, 1, 9, 8, 7, 6],
-    8: [5, 4, 3, 2, 1, 9, 8, 7, 6, 5, 4, 3],
-    9: [2, 1, 9, 8, 7, 6, 5, 4, 3, 2, 1, 9]
-  };
-
-  return sequences[yearStar];
-}
-
-/**
- * 方位ごとの運勢を計算
+ * 方位ごとの運勢を作る（吉凶は月盤の判定結果を使う）
  */
 function calculateDirectionalFortunes(
-  centerStar: number,
+  directions: DirectionAnalysis[],
   userStar: number
 ): DirectionalFortune[] {
-  const positions = LOSHU_POSITIONS[centerStar];
-  const directions = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
+  return directions
+    .filter((analysis) => analysis.direction !== 'CENTER')
+    .map((analysis) => {
+      const star = analysis.monthStar;
 
-  return directions.map((direction, index) => {
-    const star = positions[index];
-    const starName = STAR_NAMES[star];
-    const element = ELEMENT_MAP[star];
+      return {
+        direction: analysis.directionName,
+        star,
+        starName: STAR_NAMES[star],
+        element: ELEMENT_MAP[star],
+        ...describeDirection(analysis, userStar)
+      };
+    });
+}
 
-    // ユーザーの本命星との関係で吉凶を判定
-    const { level, description, advice } = evaluateDirectionalRelationship(
-      userStar,
-      star,
-      direction
-    );
+/**
+ * 判定結果から、段階と文を決める
+ */
+function describeDirection(
+  analysis: DirectionAnalysis,
+  userStar: number
+): { level: FortuneLevel; description: string; advice: string } {
+  const { directionName, categories, topCategory, isLucky, monthStar } = analysis;
+
+  if (isKyouCategory(categories)) {
+    const description = `${directionName}は${DIRECTION_CATEGORY_LABEL[topCategory]}の方位です。`;
+
+    return CATEGORY_PRIORITY[topCategory] >= CATEGORY_PRIORITY.honmei
+      ? {
+          level: 'challenging',
+          description,
+          advice: 'この方位への移動や重要な決断は避けましょう。特に引っ越しや新規事業の開始には不向きです。'
+        }
+      : {
+          level: 'caution',
+          description,
+          advice: '長期滞在や重要な決断は避けた方が無難です。短期的な用事程度に留めましょう。'
+        };
+  }
+
+  if (isLucky) {
+    const relationship = evaluateDirectionalRelationship(userStar, monthStar, directionName);
+    if (relationship.level === 'excellent' || relationship.level === 'good') return relationship;
 
     return {
-      direction,
-      star,
-      starName,
-      element,
-      level,
-      description,
-      advice
+      level: 'good',
+      description: `${directionName}はあなたと同じ五行の星が回る吉方位です。`,
+      advice: relationship.advice
     };
-  });
+  }
+
+  return {
+    level: 'neutral',
+    description: `${directionName}は中立的な方位です。特別な吉凶はありません。`,
+    advice: '通常通りの行動で問題ありません。ただし、慎重さは忘れずに。'
+  };
 }
 
 /**
@@ -237,9 +203,11 @@ export function calculateMonthFortune(
   month: number,
   userStar: number
 ): MonthFortune {
-  const centerStar = calculateMonthStar(year, month);
+  // 15日は必ずその月の節入りの後
+  const reading = generateDirectionalReading(new Date(year, month - 1, 15), userStar, undefined, 'month');
+  const centerStar = reading.loshuBoards.month.CENTER;
   const centerStarName = STAR_NAMES[centerStar];
-  const directionalFortunes = calculateDirectionalFortunes(centerStar, userStar);
+  const directionalFortunes = calculateDirectionalFortunes(reading.directions, userStar);
 
   // 吉方位と凶方位を抽出
   const luckyDirections = directionalFortunes
@@ -250,9 +218,12 @@ export function calculateMonthFortune(
     .filter(d => d.level === 'challenging' || d.level === 'caution')
     .map(d => d.direction);
 
-  // 総合運勢レベルを判定
-  const excellentCount = directionalFortunes.filter(d => d.level === 'excellent').length;
-  const challengingCount = directionalFortunes.filter(d => d.level === 'challenging').length;
+  // 総合運勢レベルを判定（8方位の星と本命星の五行の関係の数で決める）
+  const relationshipLevels = directionalFortunes.map(
+    d => evaluateDirectionalRelationship(userStar, d.star, d.direction).level
+  );
+  const excellentCount = relationshipLevels.filter(level => level === 'excellent').length;
+  const challengingCount = relationshipLevels.filter(level => level === 'challenging').length;
 
   let overallLevel: FortuneLevel = 'neutral';
   if (excellentCount >= 3) overallLevel = 'excellent';
@@ -285,7 +256,9 @@ export function calculateMonthFortune(
     keyTheme: monthThemes[month],
     luckyDirections,
     cautionDirections,
-    advice: `${month}月は${monthThemes[month]}の時期です。吉方位（${luckyDirections.join('、')}）を活用して、積極的に行動しましょう。`,
+    advice: luckyDirections.length > 0
+      ? `${month}月は${monthThemes[month]}の時期です。吉方位（${luckyDirections.join('、')}）を活用して、積極的に行動しましょう。`
+      : `${month}月は${monthThemes[month]}の時期です。この月は吉方位がありません。`,
     directionalFortunes
   };
 }
@@ -294,7 +267,7 @@ export function calculateMonthFortune(
  * 年運を計算
  */
 export function calculateYearFortune(year: number, userStar: number): YearFortune {
-  const centerStar = calculateYearStar(year);
+  const centerStar = getYearCenterStar(year);
   const centerStarName = STAR_NAMES[centerStar];
 
   // 12ヶ月分の月運を計算

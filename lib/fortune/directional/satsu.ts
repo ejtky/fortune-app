@@ -6,6 +6,14 @@
 import type { DirectionKey } from './constants';
 import type { LoshuLayout } from './loshu';
 import { getDirectionOfStar, getHomeDirection } from './loshu';
+import {
+  getDayEtoBranch,
+  getEtoBranchName,
+  getMonthEtoBranch,
+  getOppositeEtoBranch,
+  getOppositeEtoDirection,
+  getYearEtoBranch,
+} from './eto-tables';
 
 /**
  * 殺の種類
@@ -17,7 +25,10 @@ export type SatsuType =
   | 'honmeiteki'  // 本命的殺 - 本命殺の対極方位
   | 'tsukimei'    // 月命殺 - 月命星のある方位
   | 'tsukimeiteki' // 月命的殺 - 月命殺の対極方位
-  | 'saiha';      // 歳破 - 年の対極方位
+  | 'saiha'       // 歳破 - 年の対極方位
+  | 'getsuha'     // 月破 - 月の対極方位
+  | 'nippa'       // 日破 - 日の対極方位
+  | 'shoni';      // 小児殺 - 年の十二支と月で決まる方位
 
 /**
  * 殺の情報
@@ -28,6 +39,13 @@ export interface SatsuInfo {
   direction: DirectionKey | 'CENTER';
   severity: 'critical' | 'high' | 'medium';
   description: string;
+}
+
+interface SatsuCalculationOptions {
+  boardType?: 'year' | 'month' | 'day' | 'time';
+  year?: number;
+  month?: number;
+  day?: number;
 }
 
 /**
@@ -196,6 +214,8 @@ export function calculateTsukimeiTekiSatsu(
   };
 }
 
+export const calculateTsukimeitekiSatsu = calculateTsukimeiTekiSatsu;
+
 /**
  * 本命的殺を計算
  *
@@ -262,6 +282,86 @@ export function calculateSaiha(layout: LoshuLayout): SatsuInfo | null {
 }
 
 /**
+ * 歳破を干支から計算
+ */
+export function calculateSaihaSatsu(year: number): SatsuInfo | null {
+  const branch = getYearEtoBranch(year);
+  const oppositeBranch = getOppositeEtoBranch(branch);
+  const direction = getOppositeEtoDirection(branch);
+
+  return {
+    type: 'saiha',
+    name: '歳破',
+    direction,
+    severity: 'medium',
+    description: `${year}年の太歳（${getEtoBranchName(branch)}）の対冲（${getEtoBranchName(oppositeBranch)}）にあたる方位。年間を通じて注意が必要です。`
+  };
+}
+
+/**
+ * 月破を干支から計算
+ */
+export function calculateGetsuhaSatsu(year: number, month: number): SatsuInfo | null {
+  const branch = getMonthEtoBranch(month);
+  const oppositeBranch = getOppositeEtoBranch(branch);
+  const direction = getOppositeEtoDirection(branch);
+
+  return {
+    type: 'getsuha',
+    name: '月破',
+    direction,
+    severity: 'medium',
+    description: `${year}年${month}月の月建（${getEtoBranchName(branch)}）の対冲（${getEtoBranchName(oppositeBranch)}）にあたる方位。月内の移動や契約では注意が必要です。`
+  };
+}
+
+/**
+ * 日破を干支から計算
+ */
+export function calculateNippaSatsu(year: number, month: number, day: number): SatsuInfo | null {
+  const branch = getDayEtoBranch(year, month, day);
+  const oppositeBranch = getOppositeEtoBranch(branch);
+  const direction = getOppositeEtoDirection(branch);
+
+  return {
+    type: 'nippa',
+    name: '日破',
+    direction,
+    severity: 'medium',
+    description: `${year}年${month}月${day}日の日辰（${getEtoBranchName(branch)}）の対冲（${getEtoBranchName(oppositeBranch)}）にあたる方位。当日の移動では注意が必要です。`
+  };
+}
+
+// 小児殺が月ごとに動く順（仕様書 §6.2.4）
+const SHONI_ORDER: (DirectionKey | 'CENTER')[] = ['CENTER', 'NW', 'W', 'NE', 'S', 'N', 'SW', 'E', 'SE'];
+
+/**
+ * 小児殺を年の十二支と月から計算
+ *
+ * @param year 節入り日の暦の年（1月の月盤なら、気学の年の翌年）
+ * @param month 気学の月（暦の月番号）
+ */
+export function calculateShoniSatsu(year: number, month: number): SatsuInfo | null {
+  const kigakuYear = month === 1 ? year - 1 : year;
+  const monthsFromFebruary = (month + 10) % 12;
+  // 2月は、子・寅・辰・午・申・戌の年（西暦が偶数）は中宮、丑・卯・巳・未・酉・亥の年は南から始まる
+  const start = kigakuYear % 2 === 0 ? SHONI_ORDER.indexOf('CENTER') : SHONI_ORDER.indexOf('S');
+  const direction = SHONI_ORDER[(start + monthsFromFebruary) % SHONI_ORDER.length];
+
+  if (direction === 'CENTER') {
+    return null;
+  }
+
+  return {
+    type: 'shoni',
+    name: '小児殺',
+    direction,
+    severity: 'medium',
+    description: '月ごとに決まる、主に12歳以下の子どもに作用するとされる凶方位。吉方位と重なったときは、吉の効果は消えます。'
+  };
+}
+
+/**
  * 全ての殺を計算
  *
  * @param layout 洛書配置
@@ -272,7 +372,8 @@ export function calculateSaiha(layout: LoshuLayout): SatsuInfo | null {
 export function calculateAllSatsu(
   layout: LoshuLayout,
   honmeiStar: number,
-  tsukimeiStar?: number
+  tsukimeiStar?: number,
+  options: SatsuCalculationOptions = {}
 ): SatsuInfo[] {
   const satsuList: SatsuInfo[] = [];
 
@@ -297,8 +398,27 @@ export function calculateAllSatsu(
     if (tsukimeiteki) satsuList.push(tsukimeiteki);
   }
 
-  const saiha = calculateSaiha(layout);
-  if (saiha) satsuList.push(saiha);
+  if (options.boardType === 'year' && options.year !== undefined) {
+    const saiha = calculateSaihaSatsu(options.year);
+    if (saiha) satsuList.push(saiha);
+  } else if (options.boardType === 'month' && options.year !== undefined && options.month !== undefined) {
+    const getsuha = calculateGetsuhaSatsu(options.year, options.month);
+    if (getsuha) satsuList.push(getsuha);
+
+    const shoni = calculateShoniSatsu(options.year, options.month);
+    if (shoni) satsuList.push(shoni);
+  } else if (
+    options.boardType === 'day' &&
+    options.year !== undefined &&
+    options.month !== undefined &&
+    options.day !== undefined
+  ) {
+    const nippa = calculateNippaSatsu(options.year, options.month, options.day);
+    if (nippa) satsuList.push(nippa);
+  } else if (options.boardType === undefined) {
+    const saiha = calculateSaiha(layout);
+    if (saiha) satsuList.push(saiha);
+  }
 
   return satsuList;
 }

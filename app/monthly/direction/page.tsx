@@ -3,13 +3,112 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { STAR_NAMES } from '@/lib/fortune/nine-star-ki/constants';
+import { generateDirectionalReading, type DirectionalReading } from '@/lib/fortune/directional/calculator';
+import { getKigakuMonthRange, getKigakuYearMonth } from '@/lib/fortune/nine-star-ki/koyomi';
+import { DIRECTION_COLOR_HEX, DIRECTION_FILL_COLOR_HEX } from '@/lib/fortune/directional/colors';
 import StarSelector from '@/components/StarSelector';
 import { Calendar, Compass, ArrowRight, Info, MapPin } from 'lucide-react';
+
+type DisplayCategory = 'saikyou' | 'kichi' | 'kyou' | 'daikyou';
+type DirectionGroups = Record<DisplayCategory, string[]>;
+type DirectionTopCategory = DirectionalReading['directions'][number]['topCategory'];
+
+const DISPLAY_CATEGORY_ORDER: DisplayCategory[] = ['saikyou', 'kichi', 'kyou', 'daikyou'];
+const DISPLAY_CATEGORY_LABEL: Record<DisplayCategory, string> = {
+  saikyou: '最大吉方',
+  kichi: '吉',
+  kyou: '凶',
+  daikyou: '大凶',
+};
+const DISPLAY_CATEGORY_COLOR_KEY: Record<DisplayCategory, DirectionTopCategory> = {
+  saikyou: 'max_kippou',
+  kichi: 'kichi',
+  kyou: 'honmei',
+  daikyou: 'gooh',
+};
+
+function toDisplayCategory(category: DirectionTopCategory): DisplayCategory | null {
+  const color = DIRECTION_COLOR_HEX[category];
+  if (color === DIRECTION_COLOR_HEX.max_kippou) return 'saikyou';
+  if (color === DIRECTION_COLOR_HEX.kichi) return 'kichi';
+  if (color === DIRECTION_COLOR_HEX.honmei) return 'kyou';
+  if (color === DIRECTION_COLOR_HEX.gooh) return 'daikyou';
+  return null;
+}
+
+function groupDirections(directions: DirectionalReading['directions']): DirectionGroups {
+  const out: DirectionGroups = { saikyou: [], kichi: [], kyou: [], daikyou: [] };
+  for (const direction of directions) {
+    const displayCategory = toDisplayCategory(direction.topCategory);
+    if (!displayCategory) continue;
+    out[displayCategory].push(direction.directionName);
+  }
+  return out;
+}
+
+function hasDisplayDirections(groups: DirectionGroups) {
+  return DISPLAY_CATEGORY_ORDER.some(category => groups[category].length > 0);
+}
+
+function getGoodDirectionNames(groups: DirectionGroups) {
+  return [...groups.saikyou, ...groups.kichi].slice(0, 2);
+}
+
+function buildMonthlyTrendText(starName: string, groups: DirectionGroups) {
+  const goodDirections = getGoodDirectionNames(groups);
+  const goodText = goodDirections.length > 0
+    ? `${goodDirections.join('と')}に動くと運気が高まります`
+    : '無理な移動より身近な環境を整えると運気が安定します';
+  const avoidText = groups.daikyou[0]
+    ? `注意したいのは${groups.daikyou[0]}方位です。`
+    : '特に避けるべき方位はありません。';
+
+  return `今月、${starName}の方は${goodText}。${avoidText}`;
+}
+
+function DirectionBadgeRows({ groups }: { groups: DirectionGroups }) {
+  return (
+    <>
+      {DISPLAY_CATEGORY_ORDER.map(category => {
+        const directions = groups[category];
+        if (directions.length === 0) return null;
+
+        const colorKey = DISPLAY_CATEGORY_COLOR_KEY[category];
+        return (
+          <div key={category} className="space-y-1">
+            <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
+              {DISPLAY_CATEGORY_LABEL[category]}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {directions.map(directionName => (
+                <span
+                  key={`${category}-${directionName}`}
+                  className="px-3 py-1 border rounded-lg text-[10px] font-black"
+                  style={{
+                    color: DIRECTION_COLOR_HEX[colorKey],
+                    backgroundColor: DIRECTION_FILL_COLOR_HEX[colorKey],
+                    borderColor: DIRECTION_COLOR_HEX[colorKey],
+                  }}
+                >
+                  {directionName}
+                </span>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      {!hasDisplayDirections(groups) && (
+        <span className="text-[10px] text-slate-300 italic font-medium">表示対象の方位はありません</span>
+      )}
+    </>
+  );
+}
 
 export default function MonthlyDirectionPage() {
   const [selectedHonmei, setSelectedHonmei] = useState(1);
   const today = new Date();
-  const currentMonth = `${today.getFullYear()}年${today.getMonth() + 1}月`;
+  const { start, end } = getKigakuMonthRange(getKigakuYearMonth(today));
+  const currentMonth = `${start.getFullYear()}年${start.getMonth() + 1}月（${start.getMonth() + 1}/${start.getDate()}〜${end.getMonth() + 1}/${end.getDate()}）`;
 
   return (
     <div className="min-h-screen bg-[#F9FAFB] text-slate-900 font-sans">
@@ -45,7 +144,9 @@ export default function MonthlyDirectionPage() {
         {/* 月命星ごとのリスト表示 (八雲院スタイル) */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((monthStar) => {
-            // 今月の月盤に基づいた簡易的な傾向表示
+            const reading = generateDirectionalReading(today, selectedHonmei, monthStar, 'month');
+            const directionGroups = groupDirections(reading.directions);
+
             return (
               <div 
                 key={monthStar}
@@ -65,21 +166,16 @@ export default function MonthlyDirectionPage() {
                   <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
                     <p className="text-[10px] text-slate-400 mb-1 font-bold">今月の運勢傾向</p>
                     <p className="text-xs text-slate-600 leading-relaxed font-medium">
-                      今月は{STAR_NAMES[selectedHonmei]}との相乗効果で、新たな始まりに適した月です。
+                      {buildMonthlyTrendText(STAR_NAMES[selectedHonmei], directionGroups)}
                     </p>
                   </div>
                   
                   <div className="flex flex-col gap-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-                      <MapPin className="w-3.5 h-3.5 text-blue-500" /> 注目の吉方位
+                      <MapPin className="w-3.5 h-3.5 text-blue-500" /> 今月の方位
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      <span className="px-3 py-1 bg-blue-50 text-blue-700 border border-blue-100 rounded-lg text-[10px] font-black">
-                        東
-                      </span>
-                      <span className="px-3 py-1 bg-blue-50 text-blue-700 border border-blue-100 rounded-lg text-[10px] font-black">
-                        南西
-                      </span>
+                    <div className="space-y-2 min-h-[5.5rem]">
+                      <DirectionBadgeRows groups={directionGroups} />
                     </div>
                   </div>
                 </div>

@@ -1,10 +1,14 @@
 'use client';
 
 import React from 'react';
+import type { DirectionAnalysis, DirectionBoardType } from '@/lib/fortune/directional/calculator';
 import type { DirectionKey } from '@/lib/fortune/directional/constants';
 import { DIRECTIONS, PALACE_NAMES } from '@/lib/fortune/directional/constants';
+import { getDirectionColorClass } from '@/lib/fortune/directional/colors';
+import { getDirectionWords } from '@/lib/fortune/directional/direction-words';
 import { STAR_NAMES } from '@/lib/fortune/nine-star-ki/constants';
 import type { FlyingStarChart } from '@/lib/fortune/directional/flying-star-data';
+import { DirectionWordsText } from './DirectionBoard';
 
 interface LoshuBoardProps {
   layout: Record<DirectionKey, number>;
@@ -12,6 +16,9 @@ interface LoshuBoardProps {
   selectedDirection?: DirectionKey | null;
   onDirectionClick?: (direction: DirectionKey) => void;
   flyingStarChart?: FlyingStarChart | null;
+  boardType: DirectionBoardType;
+  // layout と同じ盤の判定結果
+  directions: DirectionAnalysis[];
 }
 
 const STAR_STYLES: Record<number, { text: string; bg: string; border: string }> = {
@@ -26,17 +33,20 @@ const STAR_STYLES: Record<number, { text: string; bg: string; border: string }> 
   9: { text: 'text-purple-900', bg: 'bg-purple-50/50', border: 'border-purple-200' },
 };
 
-export default function LoshuBoard({ layout, title, selectedDirection, onDirectionClick, flyingStarChart }: LoshuBoardProps) {
+export default function LoshuBoard({ layout, title, selectedDirection, onDirectionClick, flyingStarChart, boardType, directions }: LoshuBoardProps) {
   const renderCell = (direction: DirectionKey) => {
     const star = layout[direction];
     const isSelected = selectedDirection === direction;
     const flyingStars = flyingStarChart?.stars[direction];
+    const { categories, houiShinNames } = directions.find((entry) => entry.direction === direction)!;
+    const categoryColorClass = getDirectionColorClass(categories);
+    const words = getDirectionWords({ boardType, categories, houiShinNames, mode: 'kichikyou' });
     
     // プレミアムな和柄の背景テクスチャを演出
     const cellBaseClass = `
       relative p-3 rounded-xl cursor-pointer transition-all duration-300 flex flex-col items-center justify-between min-h-[110px]
       backdrop-blur-sm shadow-sm border
-      ${isSelected ? 'bg-white ring-2 ring-amber-400 shadow-xl scale-105 z-10' : 'bg-stone-50/80 border-stone-200 hover:bg-white/90 hover:shadow-md'}
+      ${isSelected ? 'bg-white ring-2 ring-amber-400 shadow-xl scale-105 z-10' : `${categoryColorClass} border-stone-200 hover:bg-white/90 hover:shadow-md`}
     `;
 
     return (
@@ -75,6 +85,13 @@ export default function LoshuBoard({ layout, title, selectedDirection, onDirecti
         {flyingStars && (
           <div className="absolute bottom-2 right-2 text-[10px] bg-white/50 px-1.5 rounded border border-stone-100 font-bold text-stone-600">
             {flyingStars.base}
+          </div>
+        )}
+
+        {words.length > 0 && (
+          // 語が増えるとマスが下に伸びる。運星があるマスは、右下の運星の分を空ける
+          <div className={`self-stretch -mx-2 text-center text-[9px] leading-tight bg-white/70 px-0.5 rounded border border-stone-100 font-bold text-stone-700 ${flyingStars ? 'mb-4' : ''}`}>
+            <DirectionWordsText words={words} separator="・" />
           </div>
         )}
       </div>

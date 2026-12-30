@@ -83,7 +83,7 @@ export default function NineStarDetailedProfile({
   const sections = [
     { id: "essence" as const, label: "本質", icon: "🌟" },
     { id: "relationship" as const, label: "二命の関係", icon: "☯️" },
-    { id: "keisha" as const, label: "傾斜宮・同会星", icon: "🎯" },
+    { id: "keisha" as const, label: "傾斜宮・最大吉方", icon: "🎯" },
     { id: "life" as const, label: "人生の道", icon: "🛤️" },
   ];
 
@@ -472,16 +472,15 @@ export default function NineStarDetailedProfile({
         </div>
       )}
 
-      {/* 傾斜宮・同会星 */}
+      {/* 傾斜宮・最大吉方 */}
       {activeSection === "keisha" && (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
           <div className="bg-gradient-to-r from-indigo-50 to-purple-50 p-6 rounded-lg border-2 border-indigo-200">
             <h3 className="text-2xl font-bold text-indigo-900 mb-3">
-              傾斜宮と同会星
+              傾斜宮と最大吉方
             </h3>
             <p className="text-sm text-gray-700">
-              これらは九星気学において非常に重要な概念で、あなたの深層心理、潜在的な才能、
-              そして人生の最終的な到達点を示すとされています。
+              本命星と月命星から、内面の傾向と活かしやすい吉の星を読み解きます。
             </p>
           </div>
 
@@ -503,14 +502,14 @@ export default function NineStarDetailedProfile({
           <div className="bg-white p-6 rounded-lg border-2 border-pink-200 shadow-sm">
             <h4 className="text-xl font-bold text-pink-900 mb-3 flex items-center">
               <span className="text-2xl mr-2">✨</span>
-              同会星とは
+              最大吉方とは
             </h4>
             <p className="text-sm text-gray-800 mb-4 leading-relaxed">
-              {keishaExplanation.dokaiseiMeaning}
+              {keishaExplanation.maxKippouMeaning}
             </p>
             <div className="p-4 bg-pink-50 rounded border border-pink-200">
               <p className="text-sm text-gray-700 leading-relaxed">
-                {keishaExplanation.dokaiseiEffect}
+                {keishaExplanation.maxKippouEffect}
               </p>
             </div>
           </div>

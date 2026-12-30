@@ -5,6 +5,11 @@
 
 import type { DirectionKey } from './constants';
 import { STAR_DIRECTION_MAP } from './constants';
+import {
+  getKigakuYearMonth,
+  getMonthCenterStar,
+  getYearCenterStar,
+} from '../nine-star-ki/koyomi';
 
 /**
  * 洛書の配置（各方位に配置される星）
@@ -106,22 +111,7 @@ export function calculateLoshuLayout(centerStar: number): LoshuLayout {
  * @returns 年の洛書配置
  */
 export function calculateYearLoshu(date: Date): LoshuLayout {
-  // 立春調整（2月4日より前は前年扱い）
-  let year = date.getFullYear();
-  if (date.getMonth() === 0 || (date.getMonth() === 1 && date.getDate() < 4)) {
-    year -= 1;
-  }
-
-  // 基準年（1917年）からの年数を計算
-  const BASE_YEAR = 1917;
-  const yearsSince = year - BASE_YEAR;
-
-  // 年の中宮星を計算
-  let centerStar = 11 - (yearsSince % 9);
-  if (centerStar > 9) centerStar -= 9;
-  if (centerStar <= 0) centerStar += 9;
-
-  return calculateLoshuLayout(centerStar);
+  return calculateLoshuLayout(getYearCenterStar(getKigakuYearMonth(date).year));
 }
 
 /**
@@ -133,47 +123,8 @@ export function calculateYearLoshu(date: Date): LoshuLayout {
  * @returns 月の洛書配置
  */
 export function calculateMonthLoshu(date: Date): LoshuLayout {
-  let y = date.getFullYear();
-  let m = date.getMonth() + 1; // 1-12
-  const d = date.getDate();
-
-  // 節替わりを簡易的に毎月4日とする
-  if (d < 4) {
-    m -= 1;
-    if (m === 0) {
-      m = 12;
-      y -= 1;
-    }
-  }
-
-  // 気学上の年を求める（立春 2/4 基準）
-  let kigakuYear = date.getFullYear();
-  if (date.getMonth() === 0 || (date.getMonth() === 1 && date.getDate() < 4)) {
-    kigakuYear -= 1;
-  }
-  
-  // 年の中宮星を取得（グループ分けに使う）
-  const BASE_YEAR = 1917;
-  const yearsSince = kigakuYear - BASE_YEAR;
-  let yearCenterStar = 11 - (yearsSince % 9);
-  if (yearCenterStar > 9) yearCenterStar -= 9;
-  if (yearCenterStar <= 0) yearCenterStar += 9;
-
-  // 月の中宮星の基準（正月＝気学上の1月（カレンダーの2月））
-  let startStar = 8;
-  if ([3, 6, 9].includes(yearCenterStar)) startStar = 5;
-  if ([2, 5, 8].includes(yearCenterStar)) startStar = 2;
-
-  // カレンダーの月m から気学の月インデックス(1-12)を算出 (カレンダー2月 => 気学1月)
-  let kigakuMonth = m - 1;
-  if (kigakuMonth <= 0) kigakuMonth += 12;
-
-  // 1月(正月)が startStar で、毎月逆行（-1）する
-  let monthCenterStar = startStar - (kigakuMonth - 1);
-  while (monthCenterStar <= 0) monthCenterStar += 9;
-  while (monthCenterStar > 9) monthCenterStar -= 9;
-
-  return calculateLoshuLayout(monthCenterStar);
+  const { year, month } = getKigakuYearMonth(date);
+  return calculateLoshuLayout(getMonthCenterStar(getYearCenterStar(year), month));
 }
 
 /**

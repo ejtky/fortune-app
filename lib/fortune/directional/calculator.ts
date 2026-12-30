@@ -14,7 +14,7 @@ import {
   isKyouCategory,
   pickTopCategory,
 } from './colors';
-import { classifyHouiShin, type HouiShinName } from './houi-shin';
+import { classifyHouiShin, classifyMonthShin, type HouiShinName } from './houi-shin';
 import type { LoshuBoards, LoshuLayout } from './loshu';
 import {
   calculateAllLoshuBoards,
@@ -22,12 +22,11 @@ import {
 } from './loshu';
 import {
   getEtoBranchName,
-  getEtoDirection,
   getYearEtoBranch,
   getYearTenkanName,
-  oppositeEto,
 } from './eto-tables';
-import { calculateMaxKippou } from '../nine-star-ki/calculator';
+import { calculateMaxKippou, getCompatibleStars } from '../nine-star-ki/calculator';
+import { getKigakuMonthRange, getKigakuYearMonth } from '../nine-star-ki/koyomi';
 import {
   type SatsuInfo,
   calculateAllSatsu,
@@ -38,10 +37,10 @@ import {
   calculateHonmeiTekiSatsu,
   calculateNippaSatsu,
   calculateSaihaSatsu,
+  calculateShoniSatsu,
   calculateTsukimeiSatsu,
   calculateTsukimeitekiSatsu,
   getOppositeDirection,
-  getSatsuAtDirection,
 } from './satsu';
 
 export type DirectionBoardType = 'year' | 'month' | 'day' | 'time';
@@ -77,10 +76,22 @@ export interface DirectionalReading {
   tsukimeiStar?: number;
   loshuBoards: LoshuBoards;
   directions: DirectionAnalysis[];
-  bestDirections: DirectionKey[];
-  worstDirections: DirectionKey[];
   luckyDirections: DirectionKey[];
   summary: string;
+}
+
+/**
+ * 破（歳破・月破・日破）と小児殺の判定に使う年月日
+ * 年盤は気学の年、月盤は気学の月（年は節入り日の暦の年）、日盤・時盤は暦の年月日
+ */
+function getBreakDateParts(boardType: DirectionBoardType, date: Date): { year: number; month: number; day: number } {
+  const calendar = { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
+  if (boardType === 'day' || boardType === 'time') return calendar;
+
+  const kigaku = getKigakuYearMonth(date);
+  if (boardType === 'year') return { ...calendar, year: kigaku.year };
+
+  return { ...calendar, year: getKigakuMonthRange(kigaku).start.getFullYear(), month: kigaku.month };
 }
 
 export function classifyDirection(args: {
@@ -89,11 +100,7 @@ export function classifyDirection(args: {
   getsumei: number;
   layout: LoshuLayout;
   boardType: DirectionBoardType;
-  year?: number;
-  yearEto?: string;
-  yearTenkan?: string;
-  month?: number;
-  day?: number;
+  date: Date;
 }): DirectionClassification {
   const cats = Object.assign([] as DirectionCategory[], {
     houiShinNames: [] as HouiShinName[],
@@ -104,21 +111,23 @@ export function classifyDirection(args: {
   const addSatsu = (satsu: SatsuInfo | null) => {
     if (satsu?.direction === args.direction) add(satsu.type);
   };
+  const kigaku = getKigakuYearMonth(args.date);
+  const breakDate = getBreakDateParts(args.boardType, args.date);
 
   addSatsu(calculateGoohSatsu(args.layout));
   addSatsu(calculateAnkenSatsu(args.layout));
 
+  if (isTeiiTaichu(args.layout, args.direction)) {
+    add('teii_taichu');
+  }
+
   if (args.boardType === 'year') {
-    if (args.yearEto) {
-      const saihaDirection = getEtoDirection(oppositeEto(args.yearEto) ?? '');
-      if (saihaDirection === args.direction) add('saiha');
-    } else if (args.year !== undefined) {
-      addSatsu(calculateSaihaSatsu(args.year));
-    }
-  } else if (args.boardType === 'month' && args.month !== undefined) {
-    addSatsu(calculateGetsuhaSatsu(args.year ?? new Date().getFullYear(), args.month));
-  } else if (args.boardType === 'day' && args.month !== undefined && args.day !== undefined) {
-    addSatsu(calculateNippaSatsu(args.year ?? new Date().getFullYear(), args.month, args.day));
+    addSatsu(calculateSaihaSatsu(breakDate.year));
+  } else if (args.boardType === 'month') {
+    addSatsu(calculateGetsuhaSatsu(breakDate.year, breakDate.month));
+    addSatsu(calculateShoniSatsu(breakDate.year, breakDate.month));
+  } else if (args.boardType === 'day') {
+    addSatsu(calculateNippaSatsu(breakDate.year, breakDate.month, breakDate.day));
   }
 
   addSatsu(calculateHonmeiSatsu(args.layout, args.honmei));
@@ -129,20 +138,34 @@ export function classifyDirection(args: {
     addSatsu(calculateTsukimeitekiSatsu(args.layout, args.getsumei));
   }
 
-  if (args.boardType === 'year' && isTeiiTaichu(args.layout, args.direction)) {
-    add('teii_taichu');
-  }
+  // TODO: 都天殺は暦注テーブル必須・要spec追記
 
+  // 中宮は方位ではないので吉にしない。五黄も吉にしない
   const targetStar = getStarAtDirection(args.layout, args.direction);
-  if (isStarNumber(args.getsumei) && calculateMaxKippou(args.honmei, args.getsumei).includes(targetStar)) {
-    add('max_kippou');
-  } else if (targetStar !== 5 && isLuckyDirection(args.honmei, targetStar)) {
-    add('kichi');
+  if (args.direction !== 'CENTER' && targetStar !== 5) {
+    const hasGetsumei = isStarNumber(args.getsumei);
+
+    if (hasGetsumei && calculateMaxKippou(args.honmei, args.getsumei).includes(targetStar)) {
+      add('max_kippou');
+    } else if (getCompatibleStars(args.honmei).includes(targetStar)) {
+      add('kichi');
+    }
   }
 
   if (cats.length === 0) add('normal');
-  if (args.boardType === 'year' && args.yearEto && args.yearTenkan) {
-    cats.houiShinNames = classifyHouiShin(args.yearEto, args.yearTenkan, DIRECTIONS[args.direction]);
+
+  // 方位神：年盤は年の神、月盤は月の神、日盤は天道だけ、時盤は無し
+  const directionLabel = DIRECTIONS[args.direction];
+  if (args.boardType === 'year') {
+    cats.houiShinNames = classifyHouiShin(
+      getEtoBranchName(getYearEtoBranch(kigaku.year)),
+      getYearTenkanName(kigaku.year),
+      directionLabel
+    );
+  } else if (args.boardType === 'month') {
+    cats.houiShinNames = classifyMonthShin(kigaku.month, directionLabel);
+  } else if (args.boardType === 'day') {
+    cats.houiShinNames = classifyMonthShin(kigaku.month, directionLabel).filter((name) => name === '天道');
   }
 
   return cats;
@@ -159,9 +182,7 @@ export function analyzeDirection(
   boardType: DirectionBoardType,
   options: {
     tsukimeiStar?: number;
-    year: number;
-    month: number;
-    day: number;
+    date: Date;
   }
 ): DirectionAnalysis {
   const targetLayout = loshuBoards[boardType];
@@ -169,8 +190,6 @@ export function analyzeDirection(
   const yearStar = getStarAtDirection(loshuBoards.year, direction);
   const monthStar = getStarAtDirection(loshuBoards.month, direction);
   const dayStar = getStarAtDirection(loshuBoards.day, direction);
-  const yearEto = getEtoBranchName(getYearEtoBranch(options.year));
-  const yearTenkan = getYearTenkanName(options.year);
 
   const categories = classifyDirection({
     direction,
@@ -178,15 +197,15 @@ export function analyzeDirection(
     getsumei: options.tsukimeiStar ?? 0,
     layout: targetLayout,
     boardType,
-    year: options.year,
-    yearEto,
-    yearTenkan,
-    month: options.month,
-    day: options.day,
+    date: options.date,
   });
   const topCategory = pickTopCategory(categories);
-  const satsu = getSatsuAtDirection(satsuList, direction);
   const directionSatsuList = satsuList.filter(item => item.direction === direction);
+  // いちばん上の種別と同じ殺。無ければ（定位対冲がいちばん上のとき）その方位の殺のうち優先度がいちばん高いもの
+  const satsu =
+    directionSatsuList.find(item => item.type === topCategory) ??
+    [...directionSatsuList].sort((a, b) => CATEGORY_PRIORITY[b.type] - CATEGORY_PRIORITY[a.type])[0] ??
+    null;
   const score = scoreCategories(categories);
   const isLucky = isKippouCategory(categories) && !isKyouCategory(categories);
   const reason = generateReason(direction, categories, satsu, targetStar);
@@ -203,40 +222,12 @@ export function analyzeDirection(
     monthStar,
     dayStar,
     satsu,
-    satsuList: directionSatsuList,
+    // 赤い欄は、札の語（categories）と同じ順で出す
+    satsuList: [...directionSatsuList].sort((a, b) => categories.indexOf(a.type) - categories.indexOf(b.type)),
     houiShinNames: categories.houiShinNames,
     isLucky,
     reason
   };
-}
-
-/**
- * 吉方位かどうかを判定
- */
-function isLuckyDirection(
-  honmeiStar: number,
-  targetStar: number
-): boolean {
-  return isElementGenerating(honmeiStar, targetStar);
-}
-
-/**
- * 五行の相生関係をチェック
- */
-function isElementGenerating(star1: number, star2: number): boolean {
-  const elementMap: Record<number, string> = {
-    1: '水', 2: '土', 3: '木', 4: '木',
-    5: '土', 6: '金', 7: '金', 8: '土', 9: '火'
-  };
-
-  const generating: Record<string, string> = {
-    '木': '火', '火': '土', '土': '金', '金': '水', '水': '木'
-  };
-
-  const element1 = elementMap[star1];
-  const element2 = elementMap[star2];
-
-  return generating[element2] === element1 || generating[element1] === element2 || element1 === element2;
 }
 
 function isStarNumber(value: number): boolean {
@@ -255,10 +246,9 @@ function isTeiiTaichu(layout: LoshuLayout, direction: DirectionKey): boolean {
 function scoreCategories(cats: DirectionCategory[]): number {
   const top = pickTopCategory(cats);
 
-  if (CATEGORY_PRIORITY[top] >= 100) return 0;
-  if (top === 'honmei' || top === 'tsukimei') return 20;
-  if (top === 'honmeiteki' || top === 'tsukimeiteki') return 30;
-  if (top === 'teii_taichu') return 40;
+  if (CATEGORY_PRIORITY[top] >= CATEGORY_PRIORITY.gooh) return 0;
+  if (CATEGORY_PRIORITY[top] >= CATEGORY_PRIORITY.honmei) return 15;
+  if (CATEGORY_PRIORITY[top] >= CATEGORY_PRIORITY.teii_taichu) return 40;
   if (top === 'max_kippou') return 90;
   if (top === 'kichi') return 70;
   return 50;
@@ -267,9 +257,8 @@ function scoreCategories(cats: DirectionCategory[]): number {
 function toLegacyQuality(cats: DirectionCategory[]): DirectionQuality {
   const top = pickTopCategory(cats);
 
-  if (CATEGORY_PRIORITY[top] >= 100) return LEGACY_DIRECTION_QUALITY.AVOID;
-  if (CATEGORY_PRIORITY[top] >= 80) return LEGACY_DIRECTION_QUALITY.CAUTION;
-  if (top === 'teii_taichu') return LEGACY_DIRECTION_QUALITY.CAUTION;
+  if (CATEGORY_PRIORITY[top] >= CATEGORY_PRIORITY.honmei) return LEGACY_DIRECTION_QUALITY.AVOID;
+  if (CATEGORY_PRIORITY[top] >= CATEGORY_PRIORITY.teii_taichu) return LEGACY_DIRECTION_QUALITY.CAUTION;
   if (top === 'max_kippou') return LEGACY_DIRECTION_QUALITY.EXCELLENT;
   if (top === 'kichi') return LEGACY_DIRECTION_QUALITY.GOOD;
   return LEGACY_DIRECTION_QUALITY.NEUTRAL;
@@ -293,19 +282,28 @@ function generateReason(
   const top = pickTopCategory(cats);
   let reason = `${DIRECTIONS[direction]}には${starNames[targetStar]}が回座しています。`;
 
-  if (satsu) {
+  if (satsu && satsu.type === top) {
     reason += `${satsu.name}にあたり、${satsu.description}`;
-  } else if (CATEGORY_PRIORITY[top] >= 80) {
+  } else if (CATEGORY_PRIORITY[top] >= CATEGORY_PRIORITY.teii_taichu) {
     reason += `${DIRECTION_CATEGORY_LABEL[top]}にあたるため、重要な移動や新規事業は慎重に判断してください。`;
   } else if (top === 'max_kippou') {
     reason += `最大吉方です。移動や開運行動に活用しやすい方位です。`;
   } else if (top === 'kichi') {
     reason += `吉方位です。通常の移動や活動に向いています。`;
   } else {
-    reason += `普通の方位です。大きな吉凶は見られません。`;
+    reason += `吉凶の付かない方位です。`;
   }
 
   return reason;
+}
+
+/** 方位を吉方位と凶方位に分ける。中宮は方位ではないので入れない（仕様書 §6.2.3） */
+export function splitDirections(directions: DirectionAnalysis[]): { kichi: DirectionAnalysis[]; kyou: DirectionAnalysis[] } {
+  const around = directions.filter(d => d.direction !== 'CENTER');
+  return {
+    kichi: around.filter(d => d.isLucky),
+    kyou: around.filter(d => isKyouCategory(d.categories)),
+  };
 }
 
 /**
@@ -319,31 +317,25 @@ export function generateDirectionalReading(
 ): DirectionalReading {
   const loshuBoards = calculateAllLoshuBoards(date);
   const targetLoshuLayout = loshuBoards[boardType];
-  const dateParts = {
-    year: date.getFullYear(),
-    month: date.getMonth() + 1,
-    day: date.getDate(),
-  };
 
   const satsuList = calculateAllSatsu(targetLoshuLayout, honmeiStar, tsukimeiStar, {
     boardType,
-    ...dateParts,
+    ...getBreakDateParts(boardType, date),
   });
 
   const directions = (Object.keys(DIRECTIONS) as DirectionKey[]).map(direction =>
     analyzeDirection(direction, loshuBoards, honmeiStar, satsuList, boardType, {
       tsukimeiStar,
-      ...dateParts,
+      date,
     })
   );
 
-  const sortedByScore = [...directions].sort((a, b) => b.score - a.score);
-  const bestDirections = sortedByScore.slice(0, 3).map(d => d.direction);
-  const worstDirections = sortedByScore.slice(-3).map(d => d.direction);
+  // 吉の方位（中宮を除く）を点数の高い順に（最大吉方が先）
   const luckyDirections = directions
-    .filter(d => d.isLucky && !d.satsu)
+    .filter(d => d.direction !== 'CENTER' && d.isLucky && !d.satsu)
+    .sort((a, b) => b.score - a.score)
     .map(d => d.direction);
-  const summary = generateSummary(date, bestDirections, worstDirections, satsuList);
+  const summary = generateSummary(date, directions, luckyDirections, satsuList);
 
   return {
     date,
@@ -351,8 +343,6 @@ export function generateDirectionalReading(
     tsukimeiStar,
     loshuBoards,
     directions,
-    bestDirections,
-    worstDirections,
     luckyDirections,
     summary
   };
@@ -363,15 +353,21 @@ export function generateDirectionalReading(
  */
 function generateSummary(
   date: Date,
-  bestDirections: DirectionKey[],
-  worstDirections: DirectionKey[],
+  directions: DirectionAnalysis[],
+  luckyDirections: DirectionKey[],
   satsuList: SatsuInfo[]
 ): string {
   const dateStr = `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+  // 凶の方位（中宮を除く）を強い順に
+  const kyouDirections = splitDirections(directions).kyou
+    .sort((a, b) => CATEGORY_PRIORITY[b.topCategory] - CATEGORY_PRIORITY[a.topCategory])
+    .map(d => d.direction);
+  const joinNames = (keys: DirectionKey[]) =>
+    keys.length > 0 ? keys.map(d => DIRECTIONS[d]).join('、') : 'なし';
 
   let summary = `${dateStr}の方位\n\n`;
-  summary += `◎ 吉方位: ${bestDirections.map(d => DIRECTIONS[d]).join('、')}\n`;
-  summary += `× 凶方位: ${worstDirections.map(d => DIRECTIONS[d]).join('、')}\n\n`;
+  summary += `◎ 吉方位: ${joinNames(luckyDirections)}\n`;
+  summary += `× 凶方位: ${joinNames(kyouDirections)}\n\n`;
 
   if (satsuList.length > 0) {
     summary += `【注意すべき殺】\n`;

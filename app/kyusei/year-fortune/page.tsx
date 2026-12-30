@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { STAR_NAMES } from '@/lib/fortune/nine-star-ki/constants';
 import {
   calculateYearFortune,
-  calculateYearStar,
   getFortuneLevelColor,
   getFortuneLevelLabel,
   type YearFortune,

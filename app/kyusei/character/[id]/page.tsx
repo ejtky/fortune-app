@@ -2,7 +2,8 @@ import { getPersonalityTraits } from '@/lib/fortune/database';
 import { getRelatedArticles } from '@/lib/fortune/knowledge-api';
 import Link from 'next/link';
 import NineStarDetailedProfile from '@/app/components/NineStarDetailedProfile';
-import { STAR_NAMES, ELEMENT_MAP, LUCKY_COLORS, LUCKY_DIRECTIONS, CHARACTERISTICS, KEISHAKYU_MAP } from '@/lib/fortune/nine-star-ki/constants';
+import { STAR_NAMES, ELEMENT_MAP, LUCKY_COLORS, CHARACTERISTICS } from '@/lib/fortune/nine-star-ki/constants';
+import { calculateKeishakyu, calculateMaxKippou } from '@/lib/fortune/nine-star-ki/calculator';
 import type { NineStarKiReading } from '@/types/fortune';
 
 interface PageProps {
@@ -17,13 +18,12 @@ function createStarReading(starId: number): NineStarKiReading {
   return {
     honmei: starId,
     getsumesei: starId, // 同じ星を仮設定
-    keishakyu: KEISHAKYU_MAP[starId],
-    dokaisei: starId,   // 同じ星を仮設定
+    keishakyu: calculateKeishakyu(starId, starId),
+    maxKippou: calculateMaxKippou(starId, starId),
     starName: STAR_NAMES[starId],
     element: ELEMENT_MAP[starId],
     characteristics: CHARACTERISTICS[starId],
     luckyColors: LUCKY_COLORS[starId],
-    luckyDirections: LUCKY_DIRECTIONS[starId],
     monthStarName: STAR_NAMES[starId],
     interpretation: {
       personality: `${STAR_NAMES[starId]}の基本的な性質`,

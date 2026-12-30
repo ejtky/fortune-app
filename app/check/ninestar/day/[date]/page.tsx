@@ -40,7 +40,16 @@ export default function NineStarDetailPage({ params }: PageProps) {
 
   const directionalReading = useMemo(() => {
     if (!reading) return null;
-    return generateDirectionalReading(new Date(), reading.honmei);
+    return generateDirectionalReading(new Date(), reading.honmei, reading.getsumesei, activeBoard);
+  }, [reading, activeBoard]);
+
+  // 今日の日盤の吉方位（「今日のパワー方位」に出す）
+  const todayLuckyNames = useMemo(() => {
+    if (!reading) return [];
+    const today = generateDirectionalReading(new Date(), reading.honmei, reading.getsumesei, "day");
+    return today.luckyDirections.map(
+      (direction) => today.directions.find((entry) => entry.direction === direction)!.directionName
+    );
   }, [reading]);
 
   if (!reading) {
@@ -98,11 +107,17 @@ export default function NineStarDetailPage({ params }: PageProps) {
                   九星気学では、自身の性質（宿命）を知るだけでなく、日々変化するエネルギー（運気）の流れに乗ることが重要です。
                 </p>
                 <p className="bg-white/60 p-4 rounded-xl border border-purple-50">
-                  今日は特に 
-                  <strong className="text-purple-700 text-xl mx-2">
-                    {directionalReading?.summary.match(/吉方位は(.*?)[。]/)?.[1] || "東"}
-                  </strong> 
-                  の方位にパワーが宿っています。この方位を意識して行動することで、良運を引き寄せることができるでしょう。
+                  {todayLuckyNames.length > 0 ? (
+                    <>
+                      今日は特に 
+                      <strong className="text-purple-700 text-xl mx-2">
+                        {todayLuckyNames.join("、")}
+                      </strong> 
+                      の方位にパワーが宿っています。この方位を意識して行動することで、良運を引き寄せることができるでしょう。
+                    </>
+                  ) : (
+                    "今日の日盤には、あなたの吉方位がありません。"
+                  )}
                 </p>
               </div>
             </section>
@@ -135,6 +150,8 @@ export default function NineStarDetailPage({ params }: PageProps) {
 
                     <LoshuBoard
                       layout={directionalReading.loshuBoards[activeBoard]}
+                      boardType={activeBoard}
+                      directions={directionalReading.directions}
                       title={`${activeBoard === "year" ? "年" : activeBoard === "month" ? "月" : "日"}の盤面`}
                       selectedDirection={selectedDirection}
                       onDirectionClick={(dir) => setSelectedDirection(dir as DirectionKey)}

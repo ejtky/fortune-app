@@ -1,14 +1,15 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { NINE_STARS, type NineStarNumber } from '@/lib/fortune/nine-star-calculator';
-import { generateDirectionalReading } from '@/lib/fortune/directional/calculator';
+import { generateDirectionalReading, splitDirections } from '@/lib/fortune/directional/calculator';
 import type { DirectionKey } from '@/lib/fortune/directional/constants';
 
 interface DayInfo {
   date: Date;
   isCurrentMonth: boolean;
-  goodDirections: string[];
+  kichiDirections: string[];
   badDirections: string[];
   score: number;
 }
@@ -52,31 +53,20 @@ export default function CalendarPage() {
     const current = new Date(startDate);
 
     while (current <= endDate) {
-      const reading = generateDirectionalReading(new Date(current), star);
+      const reading = generateDirectionalReading(new Date(current), star, undefined, 'day');
 
-      const goodDirs: string[] = [];
-      const badDirs: string[] = [];
-
-      // directions は配列なのでそのまま forEach
-      reading.directions.forEach((dir) => {
-        // quality が 'excellent' または 'good' なら吉方位
-        if (dir.quality === 'excellent' || dir.quality === 'good') {
-          goodDirs.push(dir.directionName);
-        }
-        // quality が 'avoid' または 'caution' なら凶方位
-        else if (dir.quality === 'avoid' || dir.quality === 'caution') {
-          badDirs.push(dir.directionName);
-        }
-      });
+      const { kichi, kyou } = splitDirections(reading.directions);
+      const kichiDirs = kichi.map(dir => dir.directionName);
+      const badDirs = kyou.map(dir => dir.directionName);
 
       // スコア計算（運勢予測と同じロジック）
-      const rawScore = goodDirs.length * 10 - badDirs.length * 5;
+      const rawScore = kichiDirs.length * 10 - badDirs.length * 5;
       const score = Math.max(0, Math.min(100, 50 + rawScore));
 
       days.push({
         date: new Date(current),
         isCurrentMonth: current.getMonth() === month,
-        goodDirections: goodDirs,
+        kichiDirections: kichiDirs,
         badDirections: badDirs,
         score,
       });
@@ -291,8 +281,8 @@ export default function CalendarPage() {
                       </div>
 
                       {/* 吉方位 */}
-                      {day.goodDirections.length > 0 && (
-                        <div className="hidden sm:block text-xs text-green-700 font-semibold">吉: {day.goodDirections.length}</div>
+                      {day.kichiDirections.length > 0 && (
+                        <div className="hidden sm:block text-xs text-green-700 font-semibold">吉: {day.kichiDirections.length}</div>
                       )}
                       {/* 凶方位 */}
                       {day.badDirections.length > 0 && (
@@ -335,6 +325,7 @@ export default function CalendarPage() {
               </div>
               <div className="mt-4 text-sm text-gray-700">
                 <p>• <strong>スコア計算</strong>：吉方位の数×10 - 凶方位の数×5 + 基本点50</p>
+                <p>• 吉方位・凶方位は、その日の日盤を本命星だけで数えています。月命星によって変わる方位は<Link href="/daily/direction" className="text-purple-700 underline">「今日の吉方位」</Link>で確かめてください</p>
                 <p>• 大吉や吉の日は、旅行や引越しに適した日です</p>
                 <p>• 小凶・凶の日は、重要な移動は避けるか、十分な準備をしましょう</p>
                 <p>• 75km以上離れた場所への移動で方位の影響を受けます</p>

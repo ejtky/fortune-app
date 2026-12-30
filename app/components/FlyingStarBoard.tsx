@@ -3,10 +3,13 @@
 import React from 'react';
 import { DirectionKey } from '@/lib/fortune/directional/constants';
 import { FlyingStarChart } from '@/lib/fortune/directional/flying-star-data';
+import type { DirectionCategoryMap } from '@/lib/fortune/directional/colors';
+import { getDirectionColorClass } from '@/lib/fortune/directional/colors';
 
 interface FlyingStarBoardProps {
   chart: FlyingStarChart;
   title?: string;
+  directionCategories?: DirectionCategoryMap;
 }
 
 const DIRECTIONS_LAYOUT: DirectionKey[][] = [
@@ -21,18 +24,20 @@ const DIR_LABELS: Record<DirectionKey, string> = {
   CENTER: '中宮'
 };
 
-export default function FlyingStarBoard({ chart, title }: FlyingStarBoardProps) {
+export default function FlyingStarBoard({ chart, title, directionCategories }: FlyingStarBoardProps) {
   const renderCell = (dir: DirectionKey) => {
     const star = chart.stars[dir];
     if (!star) return null;
 
     const isA旺 = star.facing === chart.period || star.mountain === chart.period;
+    const categories = directionCategories?.[dir];
+    const categoryBg = categories ? getDirectionColorClass(categories) : dir === 'CENTER' ? 'bg-amber-50/30' : 'bg-white';
     
     return (
       <div 
         key={dir}
         className={`relative aspect-square border-2 border-stone-200 p-2 flex flex-col items-center justify-between transition-all duration-500 hover:shadow-inner ${
-          dir === 'CENTER' ? 'bg-amber-50/30' : 'bg-white'
+          categoryBg
         }`}
       >
         {/* 方位ラベル */}

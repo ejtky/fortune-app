@@ -1,21 +1,22 @@
 'use client';
 
 import { useState } from 'react';
+import { useBirthDateStore } from '@/lib/stores/birthDate';
 import { diagnoseNineStar } from '@/lib/fortune/nine-star-calculator';
-import { generateDirectionalReading } from '@/lib/fortune/directional/calculator';
+import { generateDirectionalReading, splitDirections } from '@/lib/fortune/directional/calculator';
 import type { DirectionalReading } from '@/lib/fortune/directional/calculator';
 import type { DirectionKey } from '@/lib/fortune/directional/constants';
 
 interface DayAnalysis {
   date: string;
   reading: DirectionalReading;
-  goodDirections: string[];
+  kichiDirections: string[];
   badDirections: string[];
   score: number;
 }
 
 export default function TravelOptimizerPage() {
-  const [birthDate, setBirthDate] = useState('');
+  const birthDate = useBirthDateStore((state) => state.birthDate);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [preferredDirections, setPreferredDirections] = useState<DirectionKey[]>([]);
@@ -42,7 +43,7 @@ export default function TravelOptimizerPage() {
 
   const handleOptimize = () => {
     if (!birthDate || !startDate || !endDate) {
-      alert('すべての項目を入力してください');
+      alert('ヘッダーの生年月日と旅行予定期間を設定してください');
       return;
     }
 
@@ -69,30 +70,21 @@ export default function TravelOptimizerPage() {
 
       // 各日付を分析
       for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-        const reading = generateDirectionalReading(new Date(d), diagnosis.mainStar.number);
+        const reading = generateDirectionalReading(new Date(d), diagnosis.mainStar.number, diagnosis.monthlyStar.number, 'day');
 
-        const goodDirs: string[] = [];
-        const badDirs: string[] = [];
-
-        reading.directions.forEach((info) => {
-          const isGood = info.quality === 'excellent' || info.quality === 'good';
-          const isBad = info.quality === 'avoid' || info.quality === 'caution';
-          if (isGood) {
-            goodDirs.push(info.directionName);
-          } else if (isBad) {
-            badDirs.push(info.directionName);
-          }
-        });
+        const { kichi, kyou } = splitDirections(reading.directions);
+        const kichiDirs = kichi.map(info => info.directionName);
+        const badDirs = kyou.map(info => info.directionName);
 
 
         // スコア計算
-        let score = goodDirs.length * 10 - badDirs.length * 5;
+        let score = kichiDirs.length * 10 - badDirs.length * 5;
 
         // 希望方位が吉方位ならボーナス
         if (preferredDirections.length > 0) {
           preferredDirections.forEach(prefDir => {
             const info = reading.directions.find(d => d.direction === prefDir);
-            if (info && (info.quality === 'excellent' || info.quality === 'good')) {
+            if (info?.isLucky) {
               score += 20;
             }
           });
@@ -102,7 +94,7 @@ export default function TravelOptimizerPage() {
         results.push({
           date: d.toISOString().split('T')[0],
           reading,
-          goodDirections: goodDirs,
+          kichiDirections: kichiDirs,
           badDirections: badDirs,
           score,
         });
@@ -135,16 +127,13 @@ export default function TravelOptimizerPage() {
         {/* 入力フォーム */}
         <div className="bg-white rounded-2xl shadow-2xl p-4 sm:p-8 mb-8">
           <div className="space-y-6">
-            <div>
+            <div className="rounded-xl border-2 border-gray-200 px-4 py-3 bg-indigo-50/60">
               <label className="block text-gray-700 font-semibold mb-3">
                 生年月日
               </label>
-              <input
-                type="date"
-                value={birthDate}
-                onChange={(e) => setBirthDate(e.target.value)}
-                className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-indigo-300 focus:border-indigo-500 transition-all"
-              />
+              <div className={`text-lg font-bold ${birthDate ? 'text-gray-800' : 'text-indigo-700'}`}>
+                {birthDate || 'ヘッダーで設定してください'}
+              </div>
             </div>
 
             <div className="grid md:grid-cols-2 gap-6">
@@ -243,13 +232,13 @@ export default function TravelOptimizerPage() {
                     </div>
 
                     <div className="space-y-3">
-                      {day.goodDirections.length > 0 && (
+                      {day.kichiDirections.length > 0 && (
                         <div className="bg-green-50 rounded-lg p-3 border border-green-200">
                           <div className="text-xs text-green-800 font-semibold mb-2">
-                            吉方位 ({day.goodDirections.length}方位)
+                            吉方位 ({day.kichiDirections.length}方位)
                           </div>
                           <div className="flex flex-wrap gap-1">
-                            {day.goodDirections.map((dir, i) => (
+                            {day.kichiDirections.map((dir, i) => (
                               <span key={i} className="text-xs bg-green-200 text-green-800 px-2 py-1 rounded">
                                 {dir}
                               </span>
@@ -312,7 +301,7 @@ export default function TravelOptimizerPage() {
                       <div className="flex items-center gap-2">
                         <span className="text-green-600">✓</span>
                         <span className="text-gray-600">
-                          吉: {day.goodDirections.length}方位
+                          吉: {day.kichiDirections.length}方位
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -349,7 +338,7 @@ export default function TravelOptimizerPage() {
               最適な旅行日を見つけましょう
             </h3>
             <p className="text-gray-600">
-              生年月日と旅行予定期間を入力してください。
+              ヘッダーで生年月日を設定し、旅行予定期間を入力してください。
               <br />
               最も吉方位が多い日をランキング形式で表示します。
             </p>

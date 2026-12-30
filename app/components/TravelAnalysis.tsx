@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import type { DirectionalReading } from '@/lib/fortune/directional/calculator';
 import type { DirectionKey } from '@/lib/fortune/directional/constants';
 import { DIRECTIONS } from '@/lib/fortune/directional/constants';
+import { pickTopCategory } from '@/lib/fortune/directional/colors';
 
 interface TravelAnalysisProps {
   directionalReading: DirectionalReading;
@@ -40,12 +41,13 @@ export default function TravelAnalysis({ directionalReading }: TravelAnalysisPro
     // 目的別のアドバイス生成
     let title = '';
     let message = '';
-    let level: 'excellent' | 'good' | 'caution' | 'avoid' | 'neutral' = 'neutral';
+    let level: 'tokkichi' | 'kichi' | 'chuui' | 'kyou' | 'neutral' = 'neutral';
+    const topCategory = pickTopCategory(analysis.categories);
 
-    if (analysis.quality === 'excellent' || analysis.quality === 'good') {
-      level = analysis.quality;
+    if (analysis.isLucky) {
+      level = topCategory === 'max_kippou' ? 'tokkichi' : 'kichi';
       title = `${DIRECTIONS[selectedDirection]}への${purposeLabels[purpose]}は吉`;
-      message = `この方位は${analysis.quality === 'excellent' ? '大吉' : '吉'}方位です。${analysis.reason}\n\n`;
+      message = `この方位は${topCategory === 'max_kippou' ? '最大吉方' : '吉'}です。${analysis.reason}\n\n`;
 
       if (purpose === 'move') {
         message += '引っ越しには最適な方位です。新しい環境で良いスタートを切れるでしょう。';
@@ -54,8 +56,8 @@ export default function TravelAnalysis({ directionalReading }: TravelAnalysisPro
       } else {
         message += '出張やビジネスには良い方位です。成果が期待できます。';
       }
-    } else if (analysis.quality === 'avoid' || analysis.satsu) {
-      level = 'avoid';
+    } else if (analysis.satsu) {
+      level = 'kyou';
       title = `${DIRECTIONS[selectedDirection]}への${purposeLabels[purpose]}は避けるべき`;
       message = `この方位は凶方位です。${analysis.reason}\n\n`;
 
@@ -71,9 +73,9 @@ export default function TravelAnalysis({ directionalReading }: TravelAnalysisPro
         message += '出張は可能な限り別の方位を選ぶか、最小限の滞在にとどめてください。';
       }
     } else {
-      level = 'caution';
-      title = `${DIRECTIONS[selectedDirection]}への${purposeLabels[purpose]}は普通`;
-      message = `この方位は${analysis.quality === 'neutral' ? '平凡' : '注意が必要'}です。${analysis.reason}\n\n`;
+      level = topCategory === 'normal' ? 'neutral' : 'chuui';
+      title = `${DIRECTIONS[selectedDirection]}への${purposeLabels[purpose]}は${topCategory === 'normal' ? '吉凶なし' : '注意が必要'}`;
+      message = `この方位は${topCategory === 'normal' ? '平凡' : '注意が必要'}です。${analysis.reason}\n\n`;
 
       if (purpose === 'move') {
         message += '引っ越しは可能ですが、特別な利益は期待できません。慎重に検討してください。';
@@ -90,10 +92,10 @@ export default function TravelAnalysis({ directionalReading }: TravelAnalysisPro
   const recommendation = getRecommendation();
 
   const levelColors = {
-    excellent: 'bg-green-50 border-green-500 text-green-900',
-    good: 'bg-blue-50 border-blue-500 text-blue-900',
-    caution: 'bg-yellow-50 border-yellow-500 text-yellow-900',
-    avoid: 'bg-red-50 border-red-500 text-red-900',
+    tokkichi: 'bg-green-50 border-green-500 text-green-900',
+    kichi: 'bg-blue-50 border-blue-500 text-blue-900',
+    chuui: 'bg-yellow-50 border-yellow-500 text-yellow-900',
+    kyou: 'bg-red-50 border-red-500 text-red-900',
     neutral: 'bg-gray-50 border-gray-500 text-gray-900'
   };
 

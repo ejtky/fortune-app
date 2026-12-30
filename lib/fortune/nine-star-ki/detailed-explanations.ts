@@ -5,7 +5,7 @@
  */
 
 import type { NineStarKiReading } from '@/types/fortune';
-import { STAR_NAMES, ELEMENT_MAP } from './constants';
+import { STAR_NAMES, ELEMENT_MAP, PALACE_DEFAULT_STAR, PALACE_DISPLAY } from './constants';
 import type { PersonalityTraits } from '@/lib/fortune/database';
 
 /**
@@ -21,13 +21,13 @@ export interface StarRelationship {
 }
 
 /**
- * 傾斜宮と同会星の詳細説明
+ * 傾斜宮と最大吉方の詳細説明
  */
 export interface KeishaTokaiExplanation {
   keishakyuMeaning: string;
   keishakyuEffect: string;
-  dokaiseiMeaning: string;
-  dokaiseiEffect: string;
+  maxKippouMeaning: string;
+  maxKippouEffect: string;
   combinedInterpretation: string;
   traditionalWisdom: string;
 }
@@ -298,34 +298,31 @@ export function analyzeHonmeiMonthRelationship(honmei: number, month: number): S
 
 
 /**
- * 傾斜宮と同会星の詳細説明を生成
+ * 傾斜宮と最大吉方の詳細説明を生成
  */
 export function generateKeishaTokaiExplanation(reading: NineStarKiReading): KeishaTokaiExplanation {
   const honmeiName = STAR_NAMES[reading.honmei];
-  const keishakyuName = STAR_NAMES[reading.keishakyu];
-  const dokaiseiName = STAR_NAMES[reading.dokaisei];
+  const palaceName = PALACE_DISPLAY[reading.keishakyu];
+  const palaceStarName = STAR_NAMES[PALACE_DEFAULT_STAR[reading.keishakyu]];
+  const maxKippouNames = reading.maxKippou.map((star) => STAR_NAMES[star]).join('、') || '該当なし';
 
-  const keishakyuMeaning = `傾斜宮とは、あなたの本命星（${honmeiName}）が本来属する「定位置」のことです。九星にはそれぞれ定位置があり、${honmeiName}の定位置は${keishakyuName}の位置です。`;
+  const keishakyuMeaning = `傾斜宮とは、本命星（${honmeiName}）と月命星から導く内面の宮です。あなたの傾斜宮は${palaceName}で、後天定位では${palaceStarName}の性質を帯びます。`;
 
-  const keishakyuEffect = `傾斜宮は、あなたが無意識に引き寄せられる場所や状況、自然と向かっていく方向性を示します。人生の後半になるほど、この傾斜宮の影響が強く現れるとされています。${keishakyuName}の性質が、あなたの晩年の生き方や、最終的に到達する境地を暗示しています。`;
+  const keishakyuEffect = `傾斜宮は、表に出る性格だけでは見えにくい内面の傾向や、自然と向かっていく方向性を示します。${palaceName}の性質を理解すると、無理なく伸ばせる才能や晩年に強まりやすいテーマを読み取りやすくなります。`;
 
-  const dokaiseiMeaning = `同会星とは、あなたが生まれた年に、本命星の定位置（傾斜宮）に回座していた星のことです。${reading.dokaisei === reading.honmei ? `あなたの場合、同会星も${dokaiseiName}で、本命星と同じです。これは「本命星が自分の定位置にいる年」に生まれたことを意味します。` : `あなたの場合、${dokaiseiName}が同会星です。`}`;
+  const maxKippouMeaning = `最大吉方とは、本命星と月命星の両方から見て活かしやすい吉の星です。あなたの場合は${maxKippouNames}が対象になります。`;
 
-  const dokaiseiEffect = reading.dokaisei === reading.honmei
-    ? `本命星と同会星が同じということは、非常に強い個性を持って生まれたことを意味します。${honmeiName}の性質が純粋に、強く現れやすく、その星の長所も短所も顕著に表れます。自分の本質を貫く強さがある反面、柔軟性を意識的に身につける必要があります。`
-    : `同会星${dokaiseiName}は、あなたの隠れた性質、潜在的な才能を示します。表面的には${honmeiName}の性質が強く出ますが、人生の重要な局面では${dokaiseiName}の性質が現れ、あなたを助けることがあります。両方の星の良さを統合することが、人生を豊かにする鍵となります。`;
+  const maxKippouEffect = `最大吉方の星を方位や時期の判断に重ねることで、日常の行動計画や移動先の選択に使いやすくなります。特に本命星・月命星とぶつからない星を優先するため、個人差を反映した吉方位判断の土台になります。`;
 
-  const combinedInterpretation = reading.dokaisei === reading.honmei
-    ? `${honmeiName}の本質が非常に強いあなたは、その星の道を極めることで大きな成果を得られます。ただし、偏りすぎないよう、意識的に他の要素も取り入れることが大切です。`
-    : `本命星${honmeiName}と同会星${dokaiseiName}の両方の性質を理解し、活かすことで、より豊かな人生を送ることができます。${honmeiName}で生き、${dokaiseiName}で支えられる、そんな生き方を目指しましょう。`;
+  const combinedInterpretation = `本命星${honmeiName}の基本性と、傾斜宮${palaceName}が示す内面の方向性を合わせて見ることで、表面と深層の両方から自分を整えられます。最大吉方（${maxKippouNames}）は、その性質を現実の行動へ落とし込むための手がかりです。`;
 
-  const traditionalWisdom = `古来より「傾斜宮を知り、同会星を識ることは、己の運命の深淵を覗くこと」と言われています。これらは単なる性格分析ではなく、あなたの魂の本質、人生の目的、最終的な到達点を示す重要な要素です。伝統的な九星気学では、この二つを理解することで、真の自己実現への道が開けるとされています。`;
+  const traditionalWisdom = `伝統的な九星気学では、本命星だけでなく月命星や傾斜宮を合わせて見ることで、性格・才能・行動の癖を立体的に判断します。最大吉方は、その判断を方位活用へつなげるための重要な基準です。`;
 
   return {
     keishakyuMeaning,
     keishakyuEffect,
-    dokaiseiMeaning,
-    dokaiseiEffect,
+    maxKippouMeaning,
+    maxKippouEffect,
     combinedInterpretation,
     traditionalWisdom
   };

@@ -2,8 +2,16 @@
 
 import React, { useState } from 'react';
 import type { DirectionAnalysis } from '@/lib/fortune/directional/calculator';
-import { QUALITY_COLORS } from '@/lib/fortune/directional/constants';
+import {
+  CATEGORY_PRIORITY,
+  DIRECTION_CATEGORY_LABEL,
+  getDirectionBadgeClass,
+  getDirectionColorHex,
+  pickTopCategory,
+} from '@/lib/fortune/directional/colors';
+import { getDirectionWords } from '@/lib/fortune/directional/direction-words';
 import DetailedExplanation from './DetailedExplanation';
+import { DirectionWordsText } from './DirectionBoard';
 
 interface DirectionListProps {
   directions: DirectionAnalysis[];
@@ -15,29 +23,22 @@ interface DirectionListProps {
 export default function DirectionList({ directions, honmeiStar, boardType = 'year', onDirectionSelect }: DirectionListProps) {
   const [selectedDirection, setSelectedDirection] = useState<DirectionAnalysis | null>(null);
 
-  // スコア順にソート
-  const sortedDirections = [...directions].sort((a, b) => b.score - a.score);
+  const sortedDirections = [...directions].sort((a, b) => {
+    const priorityDiff = CATEGORY_PRIORITY[pickTopCategory(b.categories)] - CATEGORY_PRIORITY[pickTopCategory(a.categories)];
+    return priorityDiff || b.score - a.score;
+  });
 
-  const getQualityBadge = (quality: DirectionAnalysis['quality']) => {
-    const labels = {
-      excellent: '大吉',
-      good: '吉',
-      neutral: '平',
-      caution: '注意',
-      avoid: '凶'
-    };
-
-    const colors = {
-      excellent: 'bg-green-100 text-green-800',
-      good: 'bg-blue-100 text-blue-800',
-      neutral: 'bg-gray-100 text-gray-800',
-      caution: 'bg-yellow-100 text-yellow-800',
-      avoid: 'bg-red-100 text-red-800'
-    };
+  const getCategoryBadge = (dir: DirectionAnalysis) => {
+    const words = getDirectionWords({
+      boardType,
+      categories: dir.categories,
+      houiShinNames: dir.houiShinNames,
+      mode: 'kichikyou',
+    });
 
     return (
-      <span className={`px-2 py-1 rounded-full text-xs font-semibold ${colors[quality]}`}>
-        {labels[quality]}
+      <span className={`px-2 py-1 rounded-full border text-xs font-semibold ${getDirectionBadgeClass(dir.categories)}`}>
+        {words.length > 0 ? <DirectionWordsText words={words} separator="・" /> : DIRECTION_CATEGORY_LABEL.normal}
       </span>
     );
   };
@@ -56,16 +57,16 @@ export default function DirectionList({ directions, honmeiStar, boardType = 'yea
             className={`bg-white rounded-lg p-4 shadow-sm hover:shadow-md transition-all cursor-pointer border-l-4 ${
               selectedDirection?.direction === dir.direction ? 'ring-2 ring-purple-400' : ''
             }`}
-            style={{ borderLeftColor: QUALITY_COLORS[dir.quality] }}
+            style={{ borderLeftColor: getDirectionColorHex(dir.categories) }}
             onClick={() => handleDirectionClick(dir)}
           >
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-3">
-                <h4 className="font-bold text-lg text-gray-800">{dir.directionName}</h4>
-                {getQualityBadge(dir.quality)}
+                <h4 className="font-bold text-lg text-gray-800 whitespace-nowrap">{dir.directionName}</h4>
+                {getCategoryBadge(dir)}
               </div>
               <div className="flex items-center gap-3">
-                <div className="text-2xl font-bold" style={{ color: QUALITY_COLORS[dir.quality] }}>
+                <div className="text-2xl font-bold" style={{ color: getDirectionColorHex(dir.categories) }}>
                   {dir.score}
                 </div>
                 <span className="text-sm text-gray-500">
@@ -78,10 +79,14 @@ export default function DirectionList({ directions, honmeiStar, boardType = 'yea
               {dir.reason}
             </div>
 
-            {dir.satsu && (
+            {dir.satsuList.length > 0 && (
               <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded">
-                <div className="text-xs font-semibold text-red-800">⚠️ {dir.satsu.name}</div>
-                <div className="text-xs text-red-600">{dir.satsu.description}</div>
+                {dir.satsuList.map((satsu) => (
+                  <div key={satsu.type} className="mb-1 last:mb-0">
+                    <div className="text-xs font-semibold text-red-800">⚠️ {satsu.name}</div>
+                    <div className="text-xs text-red-600">{satsu.description}</div>
+                  </div>
+                ))}
               </div>
             )}
 

@@ -6,12 +6,14 @@ import type { DivisionType, LineType, MapSettings } from './MapCore';
 interface RightSidebarProps {
   settings: MapSettings;
   onSettingsChange: (s: Partial<MapSettings>) => void;
+  onClose?: () => void;
 }
 
 
 export default function RightSidebar({
   settings,
   onSettingsChange,
+  onClose,
 }: RightSidebarProps) {
 
   const toggle = (key: keyof MapSettings, val?: boolean) =>
@@ -66,7 +68,20 @@ export default function RightSidebar({
   );
 
   return (
-    <aside className="w-56 flex-shrink-0 bg-white border-l border-slate-200 flex flex-col text-sm overflow-y-auto">
+    <aside className="w-full lg:w-56 h-full flex-1 min-h-0 flex-shrink-0 bg-white border-l border-slate-200 flex flex-col text-sm overflow-y-auto overscroll-contain">
+
+      {onClose && (
+        <div className="lg:hidden flex items-center justify-between px-3 py-2.5 bg-slate-50 border-b border-slate-200 flex-shrink-0">
+          <span className="text-sm font-bold text-slate-700">⚙️ 設定</span>
+          <button
+            onClick={onClose}
+            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-200 text-slate-500 text-base leading-none"
+            aria-label="閉じる"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* カラーオーバーレイ */}
       <div className="p-3 border-b border-slate-100">
@@ -124,25 +139,6 @@ export default function RightSidebar({
           >
             {settings.compassLineType === 'great' ? '等角コンパスに変更' : '大圏コンパスに変更'}
           </button>
-        </div>
-      </div>
-
-      {/* 凡例 */}
-      <div className="p-3 border-b border-slate-100">
-        <SectionTitle>凡例</SectionTitle>
-        <div className="space-y-1">
-          {[
-            { color: '#10b981', label: '大吉' },
-            { color: '#3b82f6', label: '吉' },
-            { color: '#6b7280', label: '平' },
-            { color: '#f59e0b', label: '小凶' },
-            { color: '#ef4444', label: '凶' },
-          ].map(item => (
-            <div key={item.label} className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-sm flex-shrink-0" style={{ background: item.color }} />
-              <span className="text-xs text-slate-600">{item.label}</span>
-            </div>
-          ))}
         </div>
       </div>
 

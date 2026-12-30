@@ -5,6 +5,11 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { DirectionalReading } from '@/lib/fortune/directional/calculator';
 import type { DirectionKey } from '@/lib/fortune/directional/constants';
+import {
+  getDirectionCategoryLabel,
+  getDirectionColorHex,
+  getDirectionFillColorHex,
+} from '@/lib/fortune/directional/colors';
 
 // Leafletのデフォルトアイコン設定を修正
 // @ts-expect-error - Leaflet internal property access
@@ -143,11 +148,9 @@ export default function DirectionFortuneMap({ center, directionalReading, onLoca
       if (direction === 'CENTER') return; // 中宮は描画しない
 
       const angle = DIRECTION_ANGLES[direction];
-      const isGood = info.quality === 'excellent' || info.quality === 'good';
-      const isBad = info.quality === 'avoid' || info.quality === 'caution';
-
-      const color = isGood ? '#059669' : isBad ? '#dc2626' : '#6b7280';
-      const fillColor = isGood ? '#10b981' : isBad ? '#ef4444' : '#9ca3af';
+      const color = getDirectionColorHex(info.categories);
+      const fillColor = getDirectionFillColorHex(info.categories);
+      const categoryLabel = getDirectionCategoryLabel(info.categories);
 
       const startAngle = angle - 22.5;
       const endAngle = angle + 22.5;
@@ -173,8 +176,8 @@ export default function DirectionFortuneMap({ center, directionalReading, onLoca
             ${DIRECTION_NAMES[direction]}（${info.directionName}）
           </h3>
           <div style="margin-bottom: 8px;">
-            <span style="display: inline-block; padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: bold; background-color: ${isGood ? '#d1fae5' : isBad ? '#fee2e2' : '#f3f4f6'}; color: ${isGood ? '#047857' : isBad ? '#b91c1c' : '#6b7280'};">
-              ${isGood ? '吉方位' : isBad ? '凶方位' : '平方位'}
+            <span style="display: inline-block; padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: bold; background-color: ${fillColor}; color: ${color};">
+              ${categoryLabel}
             </span>
           </div>
           <div style="font-size: 12px; color: #4b5563; line-height: 1.5;">
@@ -242,16 +245,28 @@ export default function DirectionFortuneMap({ center, directionalReading, onLoca
         <h4 className="font-bold text-sm mb-2 text-gray-800">凡例</h4>
         <div className="space-y-2 text-xs">
           <div className="flex items-center gap-2">
-            <div style={{ width: '16px', height: '16px', backgroundColor: '#d1fae5', border: '2px solid #059669', borderStyle: 'dashed' }}></div>
-            <span className="text-gray-700">吉方位</span>
+            <div style={{ width: '16px', height: '16px', backgroundColor: '#fee2e2', border: '2px solid #991B1B', borderStyle: 'dashed' }}></div>
+            <span className="text-gray-700">大凶（五黄殺・暗剣殺・歳破）</span>
           </div>
           <div className="flex items-center gap-2">
-            <div style={{ width: '16px', height: '16px', backgroundColor: '#fee2e2', border: '2px solid #dc2626', borderStyle: 'dashed' }}></div>
-            <span className="text-gray-700">凶方位</span>
+            <div style={{ width: '16px', height: '16px', backgroundColor: '#fee2e2', border: '2px solid #DC2626', borderStyle: 'dashed' }}></div>
+            <span className="text-gray-700">凶（本命殺・月破など）</span>
           </div>
           <div className="flex items-center gap-2">
-            <div style={{ width: '16px', height: '16px', backgroundColor: '#f3f4f6', border: '2px solid #6b7280', borderStyle: 'dashed' }}></div>
-            <span className="text-gray-700">平方位</span>
+            <div style={{ width: '16px', height: '16px', backgroundColor: '#fef3c7', border: '2px solid #F59E0B', borderStyle: 'dashed' }}></div>
+            <span className="text-gray-700">注意凶・条件付き凶</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div style={{ width: '16px', height: '16px', backgroundColor: '#dcfce7', border: '2px solid #166534', borderStyle: 'dashed' }}></div>
+            <span className="text-gray-700">最大吉方</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div style={{ width: '16px', height: '16px', backgroundColor: '#dcfce7', border: '2px solid #16A34A', borderStyle: 'dashed' }}></div>
+            <span className="text-gray-700">吉方</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div style={{ width: '16px', height: '16px', backgroundColor: '#f3f4f6', border: '2px solid #6B7280', borderStyle: 'dashed' }}></div>
+            <span className="text-gray-700">吉凶なし</span>
           </div>
           <div className="flex items-center gap-2">
             <div style={{ width: '12px', height: '12px', backgroundColor: '#3b82f6', borderRadius: '50%', border: '2px solid white' }}></div>

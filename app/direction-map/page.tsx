@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import LeftSidebar from '@/app/components/map/LeftSidebar';
 import RightSidebar from '@/app/components/map/RightSidebar';
@@ -37,8 +37,10 @@ const DEFAULT_SETTINGS: MapSettings = {
 
 function nowDateTimeLocal() {
   const now = new Date();
-  // datetime-local の形式: YYYY-MM-DDTHH:MM
-  return now.toISOString().slice(0, 16);
+  const pad = (value: number) => String(value).padStart(2, '0');
+
+  // datetime-local はタイムゾーンを持たないため、ローカル時刻から直接組み立てる
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
 // 盤タイプ（年・月・日）の表示名と識別色
@@ -47,7 +49,13 @@ const BOARD_LABELS: Record<BoardType, string> = { year: '年盤', month: '月盤
 const BOARD_COLORS: Record<BoardType, string> = { year: '#6366f1', month: '#7c3aed', day: '#0d9488' };
 
 export default function DirectionMapPage() {
-  const [origin, setOrigin] = useState<{ lat: number; lng: number }>({ lat: 35.6762, lng: 139.6503 });
+  // ページマウント中はルートレイアウトのHeader/Footerを隠して全画面化
+  useEffect(() => {
+    document.body.classList.add('fullscreen-page');
+    return () => { document.body.classList.remove('fullscreen-page'); };
+  }, []);
+
+  const [origin, setOrigin] = useState<{ lat: number; lng: number }>({ lat: 36.49, lng: 138.97 });
   const [destination, setDestination] = useState<{ lat: number; lng: number } | null>(null);
   const [birthDate, setBirthDate] = useState('');
   const [targetDateTime, setTargetDateTime] = useState(nowDateTimeLocal());
@@ -60,26 +68,35 @@ export default function DirectionMapPage() {
   const [flyToOrigin, setFlyToOrigin] = useState(false);
   const [flyToDestination, setFlyToDestination] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<'none' | 'left' | 'right'>('none');
+  const [mobileDrawerTop, setMobileDrawerTop] = useState(0);
+  const pageHeaderRef = useRef<HTMLElement | null>(null);
   const [searchResultMarkers, setSearchResultMarkers] = useState<SearchResultMarker[]>([]);
   const [pinnedPoint, setPinnedPoint] = useState<{ lat: number; lng: number } | null>(null);
 
+  const updateMobileDrawerTop = useCallback(() => {
+    const bottom = pageHeaderRef.current?.getBoundingClientRect().bottom ?? 0;
+    setMobileDrawerTop(Math.max(0, Math.round(bottom)));
+  }, []);
+
   // localStorage から生年月日を自動読み込み
+  // 起点は useState の初期値「日本のへそ」(36.49, 138.97) のまま。
+  // 現在地への移動は「🎯 現在地」ボタンクリック時のみ実行（handleCurrentLocation）
   useEffect(() => {
     const saved = localStorage.getItem('kyusei_birthDate');
     if (saved) {
       setBirthDate(saved);
     }
-    // 現在地を取得
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        pos => setOrigin({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => setOrigin({ lat: 35.6762, lng: 139.6503 }),
-        { timeout: 5000 }
-      );
-    } else {
-      setOrigin({ lat: 35.6762, lng: 139.6503 });
-    }
   }, []);
+
+  useEffect(() => {
+    updateMobileDrawerTop();
+    window.addEventListener('resize', updateMobileDrawerTop);
+    return () => window.removeEventListener('resize', updateMobileDrawerTop);
+  }, [updateMobileDrawerTop]);
+
+  useEffect(() => {
+    updateMobileDrawerTop();
+  }, [birthDate, boardResults.length, mobilePanel, updateMobileDrawerTop]);
 
   // 生年月日・選択した盤（年/月/日）が変わったら自動再計算
   // 各盤について本命・月命固定で reading を生成する（命星モードは廃止）
@@ -130,7 +147,7 @@ export default function DirectionMapPage() {
   };
 
   const handleReset = () => {
-    setOrigin({ lat: 35.6762, lng: 139.6503 });
+    setOrigin({ lat: 36.49, lng: 138.97 });
     setDestination(null);
     setBirthDate('');
     setTargetDateTime(nowDateTimeLocal());
@@ -151,12 +168,11 @@ export default function DirectionMapPage() {
     calculate(v, targetDateTime, selectedBoards);
   };
 
-  // 盤（年/月/日）の複数選択トグル。最低1つは残す。表示順は 年→月→日 に保つ
+  // 盤（年/月/日）の複数選択トグル。0個も可（全部外したら方位盤の図だけ消える）。表示順は 年→月→日 に保つ
   const toggleBoard = (board: BoardType) => {
     setSelectedBoards(prev => {
       const isOn = prev.includes(board);
       if (isOn) {
-        if (prev.length === 1) return prev;
         return prev.filter(b => b !== board);
       }
       return BOARD_ORDER.filter(b => b === board || prev.includes(b));
@@ -185,6 +201,7 @@ export default function DirectionMapPage() {
       boardType: r.boardType,
       loshuBoards: r.reading.loshuBoards,
       directions: r.reading.directions,
+      date: r.reading.date,
     })),
     [boardResults]
   );
@@ -194,6 +211,7 @@ export default function DirectionMapPage() {
       onCurrentLocation: handleCurrentLocation,
       onFlyToOrigin: () => setFlyToOrigin(true),
       onFlyToDestination: () => setFlyToDestination(true),
+      onClearDestination: () => setDestination(null),
       onSetOrigin: (pos: { lat: number; lng: number; label?: string }) => { setOrigin(pos); setFlyToOrigin(true); setMobilePanel('none'); },
       onSetDestination: (pos: { lat: number; lng: number; label?: string }) => { setDestination(pos); setFlyToDestination(true); setMobilePanel('none'); },
       onReset: handleReset,
@@ -214,18 +232,21 @@ export default function DirectionMapPage() {
       selectedBoards,
       onToggleBoard: toggleBoard,
       boardEntries: boardEntries.length > 0 ? boardEntries : null,
+      onClose: () => setMobilePanel('none'),
     },
     right: {
       settings,
       onSettingsChange: handleSettingsChange,
+      onClose: () => setMobilePanel('none'),
     },
   };
+  const mobileDrawerOffsetStyle = { top: mobileDrawerTop };
 
   return (
-    <div className="h-[100dvh] flex flex-col overflow-hidden">
+    <div className="h-full flex flex-col overflow-hidden">
       {/* ヘッダー */}
-      <header className="bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-3 z-10 flex-shrink-0">
-        <h1 className="font-bold font-serif text-slate-800 text-base sm:text-lg whitespace-nowrap">
+      <header ref={pageHeaderRef} className="bg-white border-b border-slate-200 px-2 sm:px-3 py-1 sm:py-2 flex items-center gap-2 sm:gap-3 z-10 flex-shrink-0">
+        <h1 className="hidden sm:block font-bold font-serif text-slate-800 text-base sm:text-lg whitespace-nowrap">
           🧭 吉方位マップ
         </h1>
         {boardResults.length > 0 && (
@@ -244,21 +265,26 @@ export default function DirectionMapPage() {
           </div>
         )}
         {!birthDate && (
-          <div className="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded-full border border-amber-200 whitespace-nowrap">
-            生年月日を入力
+          <div
+            className="text-xs text-amber-600 bg-amber-50 w-8 h-8 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-full border border-amber-200 whitespace-nowrap flex items-center justify-center flex-shrink-0"
+            aria-label="生年月日を入力"
+            title="生年月日を入力"
+          >
+            <span className="sm:hidden">⚠️</span>
+            <span className="hidden sm:inline">生年月日を入力</span>
           </div>
         )}
         {/* モバイルパネルボタン */}
         <div className="lg:hidden ml-auto flex gap-2">
           <button
             onClick={() => setMobilePanel(v => v === 'left' ? 'none' : 'left')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${mobilePanel === 'left' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}
+            className={`min-w-12 min-h-10 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${mobilePanel === 'left' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}
           >
             🔍 場所
           </button>
           <button
             onClick={() => setMobilePanel(v => v === 'right' ? 'none' : 'right')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${mobilePanel === 'right' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}
+            className={`min-w-12 min-h-10 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${mobilePanel === 'right' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}
           >
             ⚙️ 設定
           </button>
@@ -267,13 +293,15 @@ export default function DirectionMapPage() {
 
       {/* 本体 */}
       <div className="flex flex-1 overflow-hidden relative">
-        {/* PC: 左サイドバー常時表示 / モバイル: ドロワー */}
+        {/* PC: 左サイドバー常時表示 / モバイル: ドロワー（z-[1100]でLeafletペイン200-700より上） */}
         <div className={`
-          lg:static lg:flex lg:w-52 lg:flex-shrink-0
+          lg:static lg:flex lg:flex-col lg:w-72 lg:flex-shrink-0 lg:h-full lg:min-h-0 lg:shadow-none lg:z-auto
           ${mobilePanel === 'left'
-            ? 'absolute inset-y-0 left-0 z-20 w-64 flex flex-col shadow-xl'
+            ? 'fixed left-0 bottom-0 z-[1100] w-80 max-w-[calc(100vw_-_2rem)] flex flex-col min-h-0 shadow-xl bg-white'
             : 'hidden lg:flex'}
-        `}>
+        `}
+          style={mobilePanel === 'left' ? mobileDrawerOffsetStyle : undefined}
+        >
           <LeftSidebar {...sidebarProps.left} />
         </div>
 
@@ -313,20 +341,23 @@ export default function DirectionMapPage() {
           )}
         </div>
 
-        {/* PC: 右サイドバー常時表示 / モバイル: ドロワー */}
+        {/* PC: 右サイドバー常時表示 / モバイル: ドロワー（z-[1100]でLeafletペイン200-700より上） */}
         <div className={`
-          lg:static lg:flex lg:w-56 lg:flex-shrink-0
+          lg:static lg:flex lg:w-56 lg:flex-shrink-0 lg:h-full lg:min-h-0 lg:shadow-none lg:z-auto
           ${mobilePanel === 'right'
-            ? 'absolute inset-y-0 right-0 z-20 w-64 flex flex-col shadow-xl'
+            ? 'fixed right-0 bottom-0 z-[1100] w-72 max-w-[calc(100vw_-_2rem)] flex flex-col min-h-0 shadow-xl bg-white'
             : 'hidden lg:flex'}
-        `}>
+        `}
+          style={mobilePanel === 'right' ? mobileDrawerOffsetStyle : undefined}
+        >
           <RightSidebar {...sidebarProps.right} />
         </div>
 
         {/* モバイルドロワー背景オーバーレイ */}
         {mobilePanel !== 'none' && (
           <div
-            className="lg:hidden absolute inset-0 z-10 bg-black/30"
+            className="lg:hidden fixed left-0 right-0 bottom-0 z-[1050] bg-black/30"
+            style={mobileDrawerOffsetStyle}
             onClick={() => setMobilePanel('none')}
           />
         )}

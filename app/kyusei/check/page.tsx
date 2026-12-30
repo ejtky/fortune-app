@@ -1,15 +1,21 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { getYearStar, getMonthStar, KYUSEI_NAMES, isAfterSetsuiri } from '@/lib/fortune/nine-star-ki/kyusei-calc-taisho13'
-import { PRECISE_SETSUIRI_DATA } from '@/lib/fortune/nine-star-ki/setsuiri-precise-data'
+import { useBirthDateStore } from '@/lib/stores/birthDate'
+import { calculateHonmeiStar, calculateMonthStar } from '@/lib/fortune/nine-star-ki/calculator'
+import { STAR_NAMES } from '@/lib/fortune/nine-star-ki/constants'
+import { getKigakuYearMonth, getSetsuiriParts } from '@/lib/fortune/nine-star-ki/koyomi'
 import { Calendar, Clock, Star, Info, ChevronRight } from 'lucide-react'
 
 export default function KyuseiCheckPage() {
-  const [birthDate, setBirthDate] = useState('1977-11-15')
+  const birthDate = useBirthDateStore((state) => state.birthDate)
   const [results, setResults] = useState<any>(null)
 
   useEffect(() => {
+    if (!birthDate) {
+      setResults(null)
+      return
+    }
     calculate()
   }, [birthDate])
 
@@ -17,20 +23,17 @@ export default function KyuseiCheckPage() {
     const d = new Date(birthDate)
     const year = d.getFullYear()
     const month = d.getMonth() + 1
-    const day = d.getDate()
-    const hour = 12 // 時刻入力削除に伴い、デフォルトで正午(12:00)として計算
-    const minute = 0
 
-    const yStar = getYearStar(year, month, day, hour, minute)
-    const mStar = getMonthStar(yStar, year, month, day, hour, minute)
-    
+    const yStar = calculateHonmeiStar(d)
+    const mStar = calculateMonthStar(d, yStar)
+
     // 判定の詳細情報を生成
-    const annualSetsuiri = PRECISE_SETSUIRI_DATA[year]
-    const risshun = annualSetsuiri ? annualSetsuiri[2] : { day: 4, hour: 0, minute: 0 }
-    const monthSetsuiri = annualSetsuiri ? annualSetsuiri[month] : { day: 5, hour: 0, minute: 0 }
-    
-    const isAfterRisshun = isAfterSetsuiri(year, 2, day, hour, minute)
-    const isAfterMonthSetsuiri = isAfterSetsuiri(year, month, day, hour, minute)
+    const kigaku = getKigakuYearMonth(d)
+    const risshun = getSetsuiriParts(year, 2)
+    const monthSetsuiri = getSetsuiriParts(year, month)
+
+    const isAfterRisshun = kigaku.year === year
+    const isAfterMonthSetsuiri = kigaku.month === month
 
     let group = ''
     if ([1, 4, 7].includes(yStar)) group = 'Aグループ (開始: 八白)'
@@ -38,11 +41,11 @@ export default function KyuseiCheckPage() {
     else group = 'Cグループ (開始: 五黄)'
 
     setResults({
-      year, month, day, hour, minute,
+      year, month,
       yStar,
-      yStarName: KYUSEI_NAMES[yStar],
+      yStarName: STAR_NAMES[yStar],
       mStar,
-      mStarName: KYUSEI_NAMES[mStar],
+      mStarName: STAR_NAMES[mStar],
       group,
       details: {
         risshun,
@@ -65,18 +68,20 @@ export default function KyuseiCheckPage() {
           <p className="text-slate-500 font-medium">大正13年説（11引き）完全準拠</p>
         </header>
 
-        {/* 入力セクション */}
+        {/* 生年月日確認セクション */}
         <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6">
           <div className="space-y-2 text-center max-w-sm mx-auto">
             <label className="text-sm font-semibold flex items-center justify-center gap-2 text-slate-600">
-              <Calendar className="w-4 h-4" /> 生年月日を入力してください
+              <Calendar className="w-4 h-4" /> ヘッダーで設定中の生年月日
             </label>
-            <input 
-              type="date" 
-              value={birthDate}
-              onChange={(e) => setBirthDate(e.target.value)}
-              className="w-full p-4 text-center text-xl font-bold rounded-xl border border-slate-200 focus:ring-4 focus:ring-blue-100 focus:border-blue-500 outline-none transition-all shadow-inner"
-            />
+            <div className={`w-full p-4 text-center text-xl font-bold rounded-xl border border-slate-200 shadow-inner ${birthDate ? 'text-slate-800 bg-slate-50' : 'text-blue-700 bg-blue-50'}`}>
+              {birthDate || '未設定'}
+            </div>
+            {!birthDate && (
+              <p className="text-xs text-slate-500">
+                画面上部のヘッダーで生年月日を保存してください。
+              </p>
+            )}
           </div>
         </section>
 
@@ -117,17 +122,17 @@ export default function KyuseiCheckPage() {
                   <div>
                     <span className="font-bold text-slate-800">年の判定:</span> {results.year}年の桁和から算出。
                     {results.details.isAfterRisshun 
-                      ? `立春(${results.details.risshun.day}日 ${results.details.risshun.hour}:${results.details.risshun.minute})を過ぎているため当年です。` 
-                      : `立春(${results.details.risshun.day}日 ${results.details.risshun.hour}:${results.details.risshun.minute})以前のため前年扱いです。`}
+                      ? `立春(2月${results.details.risshun.day}日 ${results.details.risshun.hour}:${String(results.details.risshun.minute).padStart(2, '0')})の日から後なので当年です。` 
+                      : `立春(2月${results.details.risshun.day}日 ${results.details.risshun.hour}:${String(results.details.risshun.minute).padStart(2, '0')})の日より前なので前年扱いです。`}
                   </div>
                 </li>
                 <li className="flex items-start gap-3">
                   <ChevronRight className="w-4 h-4 mt-1 text-purple-500 flex-shrink-0" />
                   <div>
-                    <span className="font-bold text-slate-800">月の判定:</span> {results.month}月の節入り({results.details.monthSetsuiri.day}日 {results.details.monthSetsuiri.hour}:${results.details.monthSetsuiri.minute})を基準。
+                    <span className="font-bold text-slate-800">月の判定:</span> {results.month}月の節入り({results.details.monthSetsuiri.day}日 {results.details.monthSetsuiri.hour}:{String(results.details.monthSetsuiri.minute).padStart(2, '0')})を基準。
                     {results.details.isAfterMonthSetsuiri 
-                      ? "節入り後のため当月の九星を適用しました。" 
-                      : "節入り前のため前月の九星を適用しました。"}
+                      ? "節入りの日から後なので当月の九星を適用しました。" 
+                      : "節入りの日より前なので前月の九星を適用しました。"}
                   </div>
                 </li>
               </ul>

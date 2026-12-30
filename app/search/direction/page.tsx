@@ -1,15 +1,17 @@
 'use client';
 
 import { useState } from 'react';
+import { useBirthDateStore } from '@/lib/stores/birthDate';
 import { generateDirectionalReading } from '@/lib/fortune/directional/calculator';
-import { calculateHonmeiStar } from '@/lib/fortune/nine-star-ki/calculator';
+import { calculateHonmeiStar, calculateMonthStar } from '@/lib/fortune/nine-star-ki/calculator';
+import { formatJstDate } from '@/lib/fortune/nine-star-ki/koyomi';
 import type { DirectionAnalysis } from '@/lib/fortune/directional/calculator';
 
 // 初期値を計算する純粋な関数
 const getInitialEndDate = () => {
   const date = new Date();
   date.setDate(date.getDate() + 7);
-  return date.toISOString().split('T')[0];
+  return formatJstDate(date);
 };
 
 interface SearchResult {
@@ -18,19 +20,25 @@ interface SearchResult {
 }
 
 export default function DirectionSearchPage() {
-  const [birthDate, setBirthDate] = useState('1977-12-06');
-  const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const birthDate = useBirthDateStore((state) => state.birthDate);
+  const [startDate, setStartDate] = useState(() => formatJstDate(new Date()));
   const [endDate, setEndDate] = useState(getInitialEndDate);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
 
   const handleSearch = () => {
+    if (!birthDate) {
+      alert('ヘッダーで生年月日を設定してください');
+      return;
+    }
+
     setIsSearching(true);
     
     // 短いディレイを入れてUIの反応を良くする
     setTimeout(() => {
       const birth = new Date(birthDate);
       const honmei = calculateHonmeiStar(birth);
+      const tsukimei = calculateMonthStar(birth, honmei);
       
       const start = new Date(startDate);
       const end = new Date(endDate);
@@ -38,7 +46,7 @@ export default function DirectionSearchPage() {
 
       // 期間内の各日をループして吉方位を抽出
       for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-        const reading = generateDirectionalReading(new Date(d), honmei);
+        const reading = generateDirectionalReading(new Date(d), honmei, tsukimei, 'day');
         const luckyOnes = reading.directions.filter(dir => dir.isLucky && !dir.satsu);
         
         if (luckyOnes.length > 0) {
@@ -64,14 +72,11 @@ export default function DirectionSearchPage() {
       {/* 検索フォーム */}
       <section className="bg-white p-6 md:p-8 rounded-2xl shadow-sm border border-slate-100">
         <div className="grid md:grid-cols-3 gap-6">
-          <div>
+          <div className="rounded-xl border border-slate-200 px-4 py-2 bg-purple-50/60">
             <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">生年月日</label>
-            <input 
-              type="date" 
-              value={birthDate}
-              onChange={(e) => setBirthDate(e.target.value)}
-              className="w-full px-4 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none transition-all"
-            />
+            <div className={`font-bold ${birthDate ? 'text-slate-700' : 'text-purple-700'}`}>
+              {birthDate || 'ヘッダーで設定'}
+            </div>
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">開始日</label>
@@ -94,7 +99,7 @@ export default function DirectionSearchPage() {
         </div>
         <button 
           onClick={handleSearch}
-          disabled={isSearching}
+          disabled={isSearching || !birthDate}
           className="w-full mt-6 bg-purple-700 text-white py-3 rounded-xl font-bold hover:bg-purple-800 transition-all disabled:opacity-50"
         >
           {isSearching ? '検索中...' : '吉方位を検索する'}

@@ -2,12 +2,17 @@
  * 占いシステムの型定義
  */
 
+import type { PalaceKey } from '@/lib/fortune/nine-star-ki/constants';
+import type { DirectionCategory } from '@/lib/fortune/directional/colors';
+
+export type Gender = 'male' | 'female';
+
 // 九星気学の型定義
 export interface NineStarKiProfile {
   honmei: number;        // 本命星（年命）- 基本性格
   getsumesei: number;    // 月命星（月生命）- 内面・才能
-  keishakyu: number;     // 傾斜宮 - 本命星の定位置
-  dokaisei: number;      // 同会星 - 本命星と同居する星
+  keishakyu: PalaceKey;  // 傾斜宮 - 本命星と月命星から導く宮
+  maxKippou: number[];   // 最大吉方
 }
 
 export interface NineStarKiReading extends NineStarKiProfile {
@@ -15,7 +20,6 @@ export interface NineStarKiReading extends NineStarKiProfile {
   element: '水' | '土' | '木' | '金' | '火';  // 五行
   characteristics: string[];      // 性格の特徴
   luckyColors: string[];         // ラッキーカラー
-  luckyDirections: string[];     // ラッキー方位
   monthStarName: string;         // 月命星の名前
   interpretation: {
     personality: string;          // 性格解釈
@@ -24,12 +28,10 @@ export interface NineStarKiReading extends NineStarKiProfile {
   };
 }
 
-// 方位学の型定義
-export type DirectionQuality = 'excellent' | 'good' | 'neutral' | 'caution' | 'avoid';
-
 export interface DirectionReading {
   direction: string;  // N, NE, E, SE, S, SW, W, NW
-  quality: DirectionQuality;
+  categories: DirectionCategory[];
+  topCategory: DirectionCategory;
   reason: string;
   recommendations: string[];
 }
@@ -49,7 +51,7 @@ export interface FengShuiReading {
     colors: string[];
     objects: string[];
     activities: string[];
-    avoid: string[];
+    avoidances: string[];
   };
 }
 

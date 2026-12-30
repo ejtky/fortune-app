@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { formatJstDate } from '@/lib/fortune/nine-star-ki/koyomi';
 
 interface DateSelectorProps {
   selectedDate: string;
@@ -10,12 +11,12 @@ interface DateSelectorProps {
 
 export default function DateSelector({ selectedDate, onDateChange, label = "日付を選択" }: DateSelectorProps) {
   // 今日の日付を取得
-  const today = new Date().toISOString().split('T')[0];
+  const today = formatJstDate(new Date());
 
   // 1年後の日付を取得
   const oneYearLater = new Date();
   oneYearLater.setFullYear(oneYearLater.getFullYear() + 1);
-  const maxDate = oneYearLater.toISOString().split('T')[0];
+  const maxDate = formatJstDate(oneYearLater);
 
   return (
     <div className="flex flex-col gap-2">

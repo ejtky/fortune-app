@@ -1,17 +1,95 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { STAR_NAMES } from '@/lib/fortune/nine-star-ki/constants';
-import { generateDirectionalReading } from '@/lib/fortune/directional/calculator';
+import { generateDirectionalReading, type DirectionalReading } from '@/lib/fortune/directional/calculator';
+import { DIRECTION_COLOR_HEX, DIRECTION_FILL_COLOR_HEX } from '@/lib/fortune/directional/colors';
 import StarSelector from '@/components/StarSelector';
-import Header from '@/app/components/Header';
-import Footer from '@/app/components/Footer';
 import { Calendar, Info, MapPin, ArrowRight } from 'lucide-react';
+
+type DisplayCategory = 'saikyou' | 'kichi' | 'kyou' | 'daikyou';
+type DirectionGroups = Record<DisplayCategory, string[]>;
+type DirectionTopCategory = DirectionalReading['directions'][number]['topCategory'];
+
+const DISPLAY_CATEGORY_ORDER: DisplayCategory[] = ['saikyou', 'kichi', 'kyou', 'daikyou'];
+const DISPLAY_CATEGORY_LABEL: Record<DisplayCategory, string> = {
+  saikyou: '最大吉方',
+  kichi: '吉',
+  kyou: '凶',
+  daikyou: '大凶',
+};
+const DISPLAY_CATEGORY_COLOR_KEY: Record<DisplayCategory, DirectionTopCategory> = {
+  saikyou: 'max_kippou',
+  kichi: 'kichi',
+  kyou: 'honmei',
+  daikyou: 'gooh',
+};
+
+function toDisplayCategory(category: DirectionTopCategory): DisplayCategory | null {
+  const color = DIRECTION_COLOR_HEX[category];
+  if (color === DIRECTION_COLOR_HEX.max_kippou) return 'saikyou';
+  if (color === DIRECTION_COLOR_HEX.kichi) return 'kichi';
+  if (color === DIRECTION_COLOR_HEX.honmei) return 'kyou';
+  if (color === DIRECTION_COLOR_HEX.gooh) return 'daikyou';
+  return null;
+}
+
+function groupDirections(directions: DirectionalReading['directions']): DirectionGroups {
+  const out: DirectionGroups = { saikyou: [], kichi: [], kyou: [], daikyou: [] };
+  for (const direction of directions) {
+    const displayCategory = toDisplayCategory(direction.topCategory);
+    if (!displayCategory) continue;
+    out[displayCategory].push(direction.directionName);
+  }
+  return out;
+}
+
+function hasDisplayDirections(groups: DirectionGroups) {
+  return DISPLAY_CATEGORY_ORDER.some(category => groups[category].length > 0);
+}
+
+function DirectionBadgeRows({ groups }: { groups: DirectionGroups }) {
+  return (
+    <>
+      {DISPLAY_CATEGORY_ORDER.map(category => {
+        const directions = groups[category];
+        if (directions.length === 0) return null;
+
+        const colorKey = DISPLAY_CATEGORY_COLOR_KEY[category];
+        return (
+          <div key={category} className="space-y-1">
+            <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
+              {DISPLAY_CATEGORY_LABEL[category]}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {directions.map(directionName => (
+                <span
+                  key={`${category}-${directionName}`}
+                  className="px-3 py-1 border rounded-lg text-[10px] font-black"
+                  style={{
+                    color: DIRECTION_COLOR_HEX[colorKey],
+                    backgroundColor: DIRECTION_FILL_COLOR_HEX[colorKey],
+                    borderColor: DIRECTION_COLOR_HEX[colorKey],
+                  }}
+                >
+                  {directionName}
+                </span>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      {!hasDisplayDirections(groups) && (
+        <span className="text-[10px] text-slate-300 italic font-medium">表示対象の方位はありません</span>
+      )}
+    </>
+  );
+}
 
 export default function DailyDirectionPage() {
   const [selectedHonmei, setSelectedHonmei] = useState(1);
-  const [today, setToday] = useState(new Date());
+  const [today] = useState(new Date());
 
   // 日付のフォーマット (YYYY年M月D日)
   const formatDate = (date: Date) => {
@@ -20,11 +98,8 @@ export default function DailyDirectionPage() {
 
   // 指定した本命星と月命星（1-9）の組み合わせについて、本日の方位を計算
   const getDirectionStatus = (honmei: number, monthStar: number) => {
-    const reading = generateDirectionalReading(today, honmei);
-    // 月命星の影響を考慮した詳細ロジックは本来あるが、
-    // ここでは簡易的に本命星ベースの吉方位情報を表示
-    const luckyOnes = reading.directions.filter(d => d.isLucky && !d.satsu);
-    return luckyOnes;
+    const reading = generateDirectionalReading(today, honmei, monthStar, 'day');
+    return groupDirections(reading.directions);
   };
 
   return (
@@ -61,7 +136,7 @@ export default function DailyDirectionPage() {
         {/* 月命星ごとのリスト表示 (八雲院スタイル) */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((monthStar) => {
-            const luckyOnes = getDirectionStatus(selectedHonmei, monthStar);
+            const directionGroups = getDirectionStatus(selectedHonmei, monthStar);
             
             return (
               <Link 
@@ -81,21 +156,10 @@ export default function DailyDirectionPage() {
 
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-                    <MapPin className="w-3.5 h-3.5 text-emerald-500" /> 今日の吉方位
+                    <MapPin className="w-3.5 h-3.5 text-emerald-500" /> 今日の方位
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {luckyOnes.length > 0 ? (
-                      luckyOnes.map((dir, idx) => (
-                        <span 
-                          key={idx} 
-                          className="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-lg text-[10px] font-black"
-                        >
-                          {dir.directionName}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-[10px] text-slate-300 italic font-medium">本日は凶方位を避けてお過ごしください</span>
-                    )}
+                  <div className="space-y-2 min-h-[5.5rem]">
+                    <DirectionBadgeRows groups={directionGroups} />
                   </div>
                 </div>
               </Link>

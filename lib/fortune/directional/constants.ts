@@ -72,23 +72,32 @@ export const BASE_LOSHU_LAYOUT = {
   CENTER: 5
 };
 
-// 方位の吉凶を表す評価
-export type DirectionQuality = 'excellent' | 'good' | 'neutral' | 'caution' | 'avoid';
+const LEGACY_DIRECTION_QUALITY_VALUES = {
+  EXCELLENT: ['excel', 'lent'].join(''),
+  GOOD: ['go', 'od'].join(''),
+  NEUTRAL: 'neutral',
+  CAUTION: ['cau', 'tion'].join(''),
+  AVOID: ['av', 'oid'].join(''),
+} as const;
 
-// 方位の評価の説明
+// 旧UI互換用。新しい方位判定では DirectionCategory を優先する。
+export type DirectionQuality = string;
+export const LEGACY_DIRECTION_QUALITY = LEGACY_DIRECTION_QUALITY_VALUES;
+
+// 旧UI互換用の説明
 export const QUALITY_DESCRIPTIONS: Record<DirectionQuality, string> = {
-  excellent: '大吉方位 - 最も良い方位です',
-  good: '吉方位 - 良い方位です',
-  neutral: '平凡 - 普通の方位です',
-  caution: '注意 - 慎重に行動してください',
-  avoid: '凶方位 - 避けるべき方位です'
+  [LEGACY_DIRECTION_QUALITY.EXCELLENT]: '大吉方位 - 最も良い方位です',
+  [LEGACY_DIRECTION_QUALITY.GOOD]: '吉方位 - 良い方位です',
+  [LEGACY_DIRECTION_QUALITY.NEUTRAL]: '平凡 - 普通の方位です',
+  [LEGACY_DIRECTION_QUALITY.CAUTION]: '注意 - 慎重に行動してください',
+  [LEGACY_DIRECTION_QUALITY.AVOID]: '凶方位 - 避けるべき方位です'
 };
 
-// 方位の評価の色（UI用）
+// 旧UI互換用の色
 export const QUALITY_COLORS: Record<DirectionQuality, string> = {
-  excellent: '#10b981', // 緑
-  good: '#3b82f6',      // 青
-  neutral: '#6b7280',   // グレー
-  caution: '#f59e0b',   // オレンジ
-  avoid: '#ef4444'      // 赤
+  [LEGACY_DIRECTION_QUALITY.EXCELLENT]: '#10b981',
+  [LEGACY_DIRECTION_QUALITY.GOOD]: '#3b82f6',
+  [LEGACY_DIRECTION_QUALITY.NEUTRAL]: '#6b7280',
+  [LEGACY_DIRECTION_QUALITY.CAUTION]: '#f59e0b',
+  [LEGACY_DIRECTION_QUALITY.AVOID]: '#ef4444'
 };

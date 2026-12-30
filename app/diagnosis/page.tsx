@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useBirthDateStore } from '@/lib/stores/birthDate';
 import { diagnoseNineStar, type NineStarDiagnosis } from '@/lib/fortune/nine-star-calculator';
 import { getStarKnowledge, getRelatedStarEntries, type KnowledgeEntry } from '@/lib/fortune/admin-api';
 import FlyingStarBoard from '@/app/components/FlyingStarBoard';
@@ -10,7 +11,7 @@ import type { FlyingStarChart } from '@/lib/fortune/directional/flying-star-data
 import { DIRECTIONS, type DirectionKey } from '@/lib/fortune/directional/constants';
 
 export default function DiagnosisPage() {
-  const [birthDate, setBirthDate] = useState('');
+  const birthDate = useBirthDateStore((state) => state.birthDate);
   const [diagnosis, setDiagnosis] = useState<NineStarDiagnosis | null>(null);
   const [mainStarKnowledge, setMainStarKnowledge] = useState<KnowledgeEntry | null>(null);
   const [loading, setLoading] = useState(false);
@@ -19,7 +20,10 @@ export default function DiagnosisPage() {
   const [flyingStarChart, setFlyingStarChart] = useState<FlyingStarChart | null>(null);
 
   const handleDiagnose = async () => {
-    if (!birthDate) return;
+    if (!birthDate) {
+      alert('ヘッダーで生年月日を設定してください');
+      return;
+    }
     setLoading(true);
     try {
       const date = new Date(birthDate);
@@ -62,19 +66,26 @@ export default function DiagnosisPage() {
         <div className="grid lg:grid-cols-12 gap-12">
           {/* 左カラム：入力と主要診断 */}
           <div className="lg:col-span-12 xl:col-span-7 space-y-12">
-            {/* 生年月日入力セクション */}
+            {/* 生年月日確認セクション */}
             <section className="bg-white/60 backdrop-blur-sm border border-stone-200 rounded-3xl p-4 sm:p-8 shadow-xl">
               <h2 className="text-xl font-bold font-serif mb-6 flex items-center gap-2 text-stone-800">
                 <span className="w-1.5 h-6 bg-amber-600 rounded-full" />
                 宿命の鑑定（生年月日）
               </h2>
-              <div className="flex flex-col md:flex-row gap-4">
-                <input
-                  type="date"
-                  value={birthDate}
-                  onChange={(e) => setBirthDate(e.target.value)}
-                  className="flex-1 bg-white border-2 border-stone-200 rounded-xl px-6 py-3 text-lg focus:outline-none focus:ring-4 focus:ring-amber-100 focus:border-amber-500 transition-all shadow-sm font-medium"
-                />
+              <div className="flex flex-col md:flex-row gap-4 md:items-center">
+                <div className="flex-1 bg-white border-2 border-stone-200 rounded-xl px-6 py-3 shadow-sm">
+                  <p className="text-xs font-bold text-stone-400 tracking-widest mb-1">
+                    ヘッダーで設定中の生年月日
+                  </p>
+                  <p className={`text-lg font-bold ${birthDate ? 'text-stone-800' : 'text-amber-700'}`}>
+                    {birthDate || '未設定'}
+                  </p>
+                  {!birthDate && (
+                    <p className="text-xs text-stone-500 mt-1">
+                      画面上部のヘッダーで生年月日を保存してください。
+                    </p>
+                  )}
+                </div>
                 <button
                   onClick={handleDiagnose}
                   disabled={loading || !birthDate}

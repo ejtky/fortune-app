@@ -5,13 +5,12 @@ import { useState, useRef, useEffect } from 'react';
 import DirectionBoard from '@/app/components/DirectionBoard';
 import DirectionBoardModeToggle from '@/app/components/DirectionBoardModeToggle';
 import type { DirectionAnalysis } from '@/lib/fortune/directional/calculator';
+import type { LoshuBoards } from '@/lib/fortune/directional/loshu';
 import {
-  getEtoBranchName,
-  getYearEtoBranch,
-  getYearTenkanName,
-} from '@/lib/fortune/directional/eto-tables';
-import { calculateDayLoshu, type LoshuBoards } from '@/lib/fortune/directional/loshu';
-import { calculateHonmeiStar, calculateMonthStar } from '@/lib/fortune/nine-star-ki/calculator';
+  getKigakuMonthRange,
+  getKigakuYearMonth,
+  getKigakuYearRange,
+} from '@/lib/fortune/nine-star-ki/koyomi';
 import type { SearchResultMarker } from './MapCore';
 
 interface PhotonFeature {
@@ -91,6 +90,7 @@ interface LeftSidebarProps {
   onCurrentLocation: () => void;
   onFlyToOrigin: () => void;
   onFlyToDestination: () => void;
+  onClearDestination?: () => void;
   onSetOrigin: (pos: { lat: number; lng: number; label?: string }) => void;
   onSetDestination: (pos: { lat: number; lng: number; label?: string }) => void;
   pinnedPoint?: { lat: number; lng: number } | null;
@@ -115,6 +115,7 @@ interface LeftSidebarProps {
     boardType: BoardType;
     loshuBoards: LoshuBoards;
     directions: DirectionAnalysis[];
+    date: Date;
   }> | null;
   onClose?: () => void;
 }
@@ -123,19 +124,16 @@ const BOARD_LABELS: Record<BoardType, string> = {
   year: '年盤', month: '月盤', day: '日盤', time: '時盤',
 };
 
-type BirthProfile = {
-  honmei: number;
-  getsumei: number;
-  nichimei: number;
-};
-
 function formatBoardLabel(date: Date, boardType: BoardType): string {
   const year = date.getFullYear();
   const month = date.getMonth() + 1;
   const day = date.getDate();
 
-  if (boardType === 'year') return `${year}年 ${BOARD_LABELS[boardType]}`;
-  if (boardType === 'month') return `${year}年${month}月 ${BOARD_LABELS[boardType]}`;
+  if (boardType === 'year') return `${getKigakuYearMonth(date).year}年 ${BOARD_LABELS[boardType]}`;
+  if (boardType === 'month') {
+    const { start } = getKigakuMonthRange(getKigakuYearMonth(date));
+    return `${start.getFullYear()}年${start.getMonth() + 1}月 ${BOARD_LABELS[boardType]}`;
+  }
   if (boardType === 'day') return `${year}年${month}月${day}日 ${BOARD_LABELS[boardType]}`;
 
   const hours = String(date.getHours()).padStart(2, '0');
@@ -143,13 +141,21 @@ function formatBoardLabel(date: Date, boardType: BoardType): string {
   return `${year}年${month}月${day}日 ${hours}:${minutes} ${BOARD_LABELS[boardType]}`;
 }
 
+function formatYmd(date: Date): string {
+  return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+function formatPeriod({ start, end }: { start: Date; end: Date }): string {
+  return `${formatYmd(start)} - ${formatYmd(end)}`;
+}
+
 function formatBoardRange(date: Date, boardType: BoardType): string {
   const year = date.getFullYear();
   const month = date.getMonth() + 1;
   const day = date.getDate();
 
-  if (boardType === 'year') return `${year}/2/4 - ${year + 1}/2/3`;
-  if (boardType === 'month') return `${year}/${month}`;
+  if (boardType === 'year') return formatPeriod(getKigakuYearRange(getKigakuYearMonth(date).year));
+  if (boardType === 'month') return formatPeriod(getKigakuMonthRange(getKigakuYearMonth(date)));
   if (boardType === 'day') return `${year}/${month}/${day}`;
 
   const hours = String(date.getHours()).padStart(2, '0');
@@ -157,24 +163,11 @@ function formatBoardRange(date: Date, boardType: BoardType): string {
   return `${year}/${month}/${day} ${hours}:${minutes}`;
 }
 
-function getBirthProfile(birthDate?: string): BirthProfile | null {
-  if (!birthDate) return null;
-
-  const birth = new Date(birthDate);
-  if (Number.isNaN(birth.getTime())) return null;
-
-  const honmei = calculateHonmeiStar(birth);
-  return {
-    honmei,
-    getsumei: calculateMonthStar(birth, honmei),
-    nichimei: calculateDayLoshu(birth).CENTER,
-  };
-}
-
 export default function LeftSidebar({
   onCurrentLocation,
   onFlyToOrigin,
   onFlyToDestination,
+  onClearDestination,
   onSetOrigin,
   onSetDestination,
   pinnedPoint,
@@ -204,12 +197,7 @@ export default function LeftSidebar({
   const [selectedFeature, setSelectedFeature] = useState<PhotonFeature | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const birthProfile = getBirthProfile(birthDate);
-  const targetDate = new Date(targetDateTime);
-  const safeTargetDate = Number.isNaN(targetDate.getTime()) ? new Date() : targetDate;
-  const targetYear = safeTargetDate.getFullYear();
-  const yearEto = getEtoBranchName(getYearEtoBranch(targetYear));
-  const yearTenkan = getYearTenkanName(targetYear);
+  const hasBirthDate = !!birthDate && !Number.isNaN(new Date(birthDate).getTime());
 
   useEffect(() => {
     onSearchResults?.(
@@ -279,7 +267,7 @@ export default function LeftSidebar({
   };
 
   return (
-    <aside className="w-full flex-1 min-h-0 bg-white border-r border-slate-200 flex flex-col text-sm overflow-y-auto">
+    <aside className="w-full h-full flex-1 min-h-0 bg-white border-r border-slate-200 flex flex-col text-sm overflow-y-auto overscroll-contain">
       {/* モバイル：閉じるボタン */}
       {onClose && (
         <div className="lg:hidden flex items-center justify-between px-3 py-2.5 bg-slate-50 border-b border-slate-200 flex-shrink-0">
@@ -308,13 +296,25 @@ export default function LeftSidebar({
         >
           <span>🏠</span> 起点へ
         </button>
-        <button
-          onClick={onFlyToDestination}
-          disabled={!hasDestination}
-          className="w-full flex items-center gap-2 px-3 py-2 bg-green-50 hover:bg-green-100 text-green-700 rounded-lg transition-colors font-medium disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          <span>⛳</span> 目的地へ
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={onFlyToDestination}
+            disabled={!hasDestination}
+            className="flex-1 flex items-center gap-2 px-3 py-2 bg-green-50 hover:bg-green-100 text-green-700 rounded-lg transition-colors font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <span>⛳</span> 目的地へ
+          </button>
+          {hasDestination && onClearDestination && (
+            <button
+              onClick={onClearDestination}
+              aria-label="目的地をクリア"
+              title="目的地をクリア"
+              className="shrink-0 w-7 h-7 flex items-center justify-center bg-slate-100 hover:bg-red-100 text-slate-500 hover:text-red-600 rounded-md text-xs transition-colors"
+            >
+              ✕
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 地図で選択した地点（クリックで立てた印） */}
@@ -459,15 +459,13 @@ export default function LeftSidebar({
       </div>
 
       {/* 方位盤（命星別） */}
-      {boardEntries && boardEntries.length > 0 && birthProfile && (
+      {hasBirthDate && (
         <div className="p-3 border-b border-slate-100 space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500">🧭 方位盤</span>
             <span className="text-[10px] text-slate-400 border border-slate-200 px-1.5 py-0.5 rounded bg-white">北・上</span>
           </div>
-          <DirectionBoardModeToggle />
-
-          {/* 盤タイプ切替（年/月/日 複数選択可・重複タップで重ね表示） */}
+          {/* 盤タイプ切替（年/月/日 複数選択可・0個も可） */}
           {selectedBoards && onToggleBoard && (
             <div className="flex gap-1">
               {(['year', 'month', 'day'] as const).map(bt => (
@@ -486,7 +484,7 @@ export default function LeftSidebar({
             </div>
           )}
 
-          {boardEntries.map((entry, idx) => {
+          {boardEntries && boardEntries.map((entry, idx) => {
             const layout = entry.loshuBoards[entry.boardType];
 
             return (
@@ -499,16 +497,17 @@ export default function LeftSidebar({
 
                 <DirectionBoard
                   board={layout}
-                  honmei={birthProfile.honmei}
-                  getsumei={birthProfile.getsumei}
-                  yearEto={yearEto}
-                  yearTenkan={yearTenkan}
-                  yearLabel={formatBoardLabel(safeTargetDate, entry.boardType)}
-                  yearRange={formatBoardRange(safeTargetDate, entry.boardType)}
+                  directions={entry.directions}
+                  yearLabel={formatBoardLabel(entry.date, entry.boardType)}
+                  yearRange={formatBoardRange(entry.date, entry.boardType)}
+                  boardType={entry.boardType as 'year' | 'month' | 'day'}
                 />
               </div>
             );
           })}
+
+          {/* 表示モード切替（吉凶 / 方位神 / すべて）— 方位盤の下に配置 */}
+          <DirectionBoardModeToggle />
 
         </div>
       )}
@@ -529,11 +528,34 @@ export default function LeftSidebar({
           💡 使い方のヒント
         </button>
         {showHint && (
-          <div className="text-xs text-slate-500 bg-slate-50 rounded-lg p-2.5 space-y-1 leading-relaxed">
-            <p>• 地図をクリック→起点/目的地を設定</p>
-            <p>• 現在地ボタン→GPS取得</p>
-            <p>• 右パネルで方位線・盤を切替</p>
-            <p>• 二十四山で精密方位を確認</p>
+          <div className="text-xs text-slate-500 bg-slate-50 rounded-lg p-2.5 space-y-2 leading-relaxed">
+            <div className="space-y-1">
+              <p>• 地図をクリック→起点/目的地を設定</p>
+              <p>• 現在地ボタン→GPS取得</p>
+              <p>• 右パネルで方位線・盤を切替</p>
+              <p>• 二十四山で精密方位を確認</p>
+            </div>
+            <div className="border-t border-slate-200 pt-2">
+              <p className="font-bold text-slate-600 mb-1">色の意味</p>
+              <ul className="space-y-1.5">
+                {[
+                  { color: '#991B1B', label: '大凶', sub: '五黄殺・暗剣殺・歳破・都天殺' },
+                  { color: '#FB923C', label: '凶', sub: '月破・日破・本命殺・本命的殺・月命殺・月命的殺・定位対冲・小児殺' },
+                  { color: '#1D4ED8', label: '最大吉方', sub: '本命星・月命星の両方と相性の良い九星' },
+                  { color: '#84CC16', label: '吉', sub: '本命星と相性の良い九星' },
+                  { color: '#FFFFFF', border: '1px solid #6B7280', label: '色なし', sub: '吉凶の付かない方位' },
+                ].map(item => (
+                  <li key={item.label} className="flex items-start gap-2">
+                    <span className="inline-block w-3 h-3 rounded-sm flex-shrink-0 mt-0.5" style={{ background: item.color, border: item.border }} />
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-600">{item.label}</div>
+                      <div className="text-[10px] text-slate-400 leading-snug">{item.sub}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[10px] text-slate-400 leading-snug mt-1.5">天道など月の吉神の文字は、黄緑＝使える、灰＝五黄殺・暗剣殺・破と重なって使えない</p>
+            </div>
           </div>
         )}
         <button

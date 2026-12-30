@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import Link from 'next/link';
+import { formatJstDate } from '@/lib/fortune/nine-star-ki/koyomi';
 
 // マップコンポーネントを動的インポート（SSR無効化）
 const MapComponent = dynamic(() => import('../../components/MapComponent'), {
@@ -13,7 +14,7 @@ const MapComponent = dynamic(() => import('../../components/MapComponent'), {
 
 function MapSearchContent() {
   const searchParams = useSearchParams();
-  const date = searchParams.get('date') || new Date().toISOString().split('T')[0];
+  const date = searchParams.get('date') || formatJstDate(new Date());
 
   return (
     <div className="space-y-6">
